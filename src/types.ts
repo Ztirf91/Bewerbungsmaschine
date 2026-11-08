@@ -48,12 +48,42 @@ export interface Bewerbung {
   notizen: string | null
   betreff: string | null
   anschreiben: string | null
-  anschreiben_json: Record<string, string> | null
+  anschreiben_json: AnschreibenTeile | null
   profiltyp: string | null
   kreativitaet: string | null
   eckdaten: Record<string, unknown> | null
-  passungsplan: Record<string, unknown> | null
+  passungsplan: Passungsplan | null
 }
+
+/** Analyse aus n8n: Zuordnung Anforderungen ↔ Belege (Felder können fehlen, wenn die KI sie weglässt). */
+export interface Passungsplan {
+  profiltyp?: string
+  passung?: string
+  roter_faden?: string
+  kernbotschaft?: string
+  zuordnung?: { anforderung: string; beleg: string; staerke: string }[]
+  unterschaetzte_belege?: string[]
+  luecken?: string[]
+  umgang_mit_luecken?: string
+  motivation_anker?: string[]
+  sprachniveau?: string
+}
+
+/** Felder, die der Nutzer auf der Bewerbungsseite selbst ändern darf. */
+export type BewerbungAenderung = Partial<
+  Pick<
+    Bewerbung,
+    | 'status'
+    | 'naechster_schritt'
+    | 'naechster_schritt_am'
+    | 'kanal'
+    | 'interview_termin'
+    | 'notizen'
+    | 'betreff'
+    | 'anschreiben'
+    | 'anschreiben_json'
+  >
+>
 
 /** Die Spalten, die der Tracker braucht. Lange Texte (Anzeige, Anschreiben) laden wir dort nicht. */
 export type BewerbungKurz = Pick<
@@ -119,6 +149,31 @@ export interface FruehereBewerbung {
   stelle: string
   erstellt_am: string
   status: string
+}
+
+export interface NeuSchreibenAnfrage {
+  bewerbung_id: string
+  kreativitaet: Kreativitaet
+  wuensche?: string
+}
+
+/** Ein markierter Absatz mit Änderungswunsch (nr zählt ab 1 im Haupttext). */
+export interface AbsatzAuftrag {
+  nr: number
+  text: string
+  wunsch: string
+}
+
+export interface AbsaetzeAnfrage {
+  bewerbung_id: string
+  modus: 'absaetze'
+  aenderungen: AbsatzAuftrag[]
+  anschreiben_aktuell: string
+}
+
+export interface AbsaetzeErfolg {
+  status: 'ok'
+  absaetze: { nr: number; text: string }[]
 }
 
 /** Fehlercodes, die n8n bei 400 zurückgibt */

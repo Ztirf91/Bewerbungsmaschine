@@ -1,11 +1,284 @@
-import { useParams } from 'react-router'
+import { useCallback, useEffect, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router'
+import { AnalyseKasten } from '../components/bewerbung/AnalyseKasten'
+import { AnschreibenEditor } from '../components/bewerbung/AnschreibenEditor'
+import { NachverfolgungFormular } from '../components/bewerbung/NachverfolgungFormular'
+import { VerlaufListe } from '../components/bewerbung/VerlaufListe'
+import { StatusAuswahl } from '../components/StatusAuswahl'
+import { schreibeAbsaetzeUm, schreibeNeu } from '../lib/api'
+import { LEERE_TEILE, setzeZusammen } from '../lib/anschreiben'
+import { formatiereDatum, istUeberfaellig } from '../lib/datum'
+import { abmelden, aktualisiereBewerbung, ladeBewerbung, ladeVerlauf, loescheBewerbung } from '../lib/supabase'
+import type { AbsatzAuftrag, AnschreibenTeile, Bewerbung, BewerbungAenderung, BewerbungStatus, Kreativitaet, VerlaufEintrag } from '../types'
+
+type Meldung = { art: 'erfolg' | 'fehler'; text: string } | null
 
 export function BewerbungPage() {
   const { id } = useParams()
+  const navigate = useNavigate()
+
+  const [bewerbung, setBewerbung] = useState<Bewerbung | null>(null)
+  const [verlauf, setVerlauf] = useState<VerlaufEintrag[]>([])
+  const [zustand, setZustand] = useState<'laedt' | 'da' | 'nicht_gefunden' | 'fehler'>('laedt')
+  const [meldung, setMeldung] = useState<Meldung>(null)
+  const [statusSpeichert, setStatusSpeichert] = useState(false)
+  const [neuSchreibtGerade, setNeuSchreibtGerade] = useState(false)
+  /** Fassung vor dem letzten Neu-Schreiben – für „Vorherige Fassung wiederherstellen“. */
+  const [vorherigeFassung, setVorherigeFassung] = useState<AnschreibenTeile | null>(null)
+  /** Zählt hoch, wenn eine Fassung von außen kommt (KI oder Wiederherstellen) – dann baut sich der Editor neu auf. */
+  const [editorVersion, setEditorVersion] = useState(0)
+
+  const verlaufNeuLaden = useCallback(async (bewerbungId: string) => {
+    const { verlauf } = await ladeVerlauf(bewerbungId)
+    setVerlauf(verlauf)
+  }, [])
+
+  useEffect(() => {
+    if (!id) return
+    let abgebrochen = false
+    Promise.all([ladeBewerbung(id), ladeVerlauf(id)]).then(([b, v]) => {
+      if (abgebrochen) return
+      if (b.error) setZustand('fehler')
+      else if (!b.bewerbung) setZustand('nicht_gefunden')
+      else {
+        setBewerbung(b.bewerbung)
+        setVerlauf(v.verlauf)
+        setZustand('da')
+      }
+    })
+    return () => {
+      abgebrochen = true
+    }
+  }, [id])
+
+  /** Gemeinsame Speicherfunktion für alle Bereiche der Seite. */
+  async function speichern(aenderung: BewerbungAenderung, erfolgstext: string): Promise<boolean> {
+    if (!bewerbung) return false
+    setMeldung(null)
+    const { bewerbung: neu, error } = await aktualisiereBewerbung(bewerbung.id, aenderung)
+    if (error || !neu) {
+      setMeldung({
+        art: 'fehler',
+        text: 'Speichern hat nicht geklappt. Vermutlich ist die Internetverbindung kurz weg gewesen oder die Anmeldung abgelaufen. Bitte noch einmal versuchen, sonst Seite neu laden.',
+      })
+      return false
+    }
+    setBewerbung(neu)
+    setMeldung({ art: 'erfolg', text: erfolgstext })
+    return true
+  }
+
+  async function statusAendern(status: BewerbungStatus) {
+    if (!bewerbung) return
+    setStatusSpeichert(true)
+    const ok = await speichern({ status }, `Status auf „${status}“ gesetzt.`)
+    setStatusSpeichert(false)
+    if (ok) await verlaufNeuLaden(bewerbung.id)
+  }
+
+  function anschreibenSpeichern(teile: AnschreibenTeile) {
+    return speichern(
+      { anschreiben_json: teile, anschreiben: setzeZusammen(teile), betreff: teile.betreff || null },
+      'Anschreiben gespeichert.',
+    )
+  }
+
+  async function neuSchreiben(kreativitaet: Kreativitaet, wuensche: string) {
+    if (!bewerbung) return
+    // Stand vor dem Aufruf merken (die Seite hat gerade frisch gespeichert, falls es Änderungen gab).
+    const { bewerbung: aktuell } = await ladeBewerbung(bewerbung.id)
+    const vorher = aktuell?.anschreiben_json ?? bewerbung.anschreiben_json
+
+    setNeuSchreibtGerade(true)
+    setMeldung(null)
+    const ergebnis = await schreibeNeu({ bewerbung_id: bewerbung.id, kreativitaet, wuensche: wuensche || undefined })
+    setNeuSchreibtGerade(false)
+
+    switch (ergebnis.art) {
+      case 'ok': {
+        const { bewerbung: neu } = await ladeBewerbung(bewerbung.id)
+        if (neu) setBewerbung(neu)
+        setVorherigeFassung(vorher)
+        setEditorVersion((v) => v + 1)
+        setMeldung({ art: 'erfolg', text: 'Neue Fassung ist da. Gefällt sie dir nicht, kannst du die vorherige wiederherstellen.' })
+        return
+      }
+      case 'nicht_angemeldet':
+        await abmelden()
+        navigate('/login', { replace: true })
+        return
+      case 'eingabe':
+        setMeldung({ art: 'fehler', text: ergebnis.meldung })
+        return
+      case 'fehler':
+        setMeldung({ art: 'fehler', text: `${ergebnis.titel} Vermutliche Ursache: ${ergebnis.ursache} Was du tun kannst: ${ergebnis.tipp}` })
+        return
+      case 'duplikat':
+        return // kommt beim Neu-Schreiben nicht vor
+    }
+  }
+
+  /** Markierte Absätze überarbeiten lassen. Gespeichert wird erst, wenn der Nutzer im Editor speichert. */
+  async function absaetzeUmschreiben(aenderungen: AbsatzAuftrag[], aktuell: string) {
+    if (!bewerbung) return null
+    setMeldung(null)
+    const ergebnis = await schreibeAbsaetzeUm({
+      bewerbung_id: bewerbung.id,
+      modus: 'absaetze',
+      aenderungen,
+      anschreiben_aktuell: aktuell,
+    })
+    switch (ergebnis.art) {
+      case 'ok':
+        setMeldung({ art: 'erfolg', text: 'Überarbeitet. Prüfe die grün markierten Absätze und speichere, wenn sie passen.' })
+        return ergebnis.daten.absaetze
+      case 'nicht_angemeldet':
+        await abmelden()
+        navigate('/login', { replace: true })
+        return null
+      case 'eingabe':
+        setMeldung({ art: 'fehler', text: ergebnis.meldung })
+        return null
+      case 'fehler':
+        setMeldung({ art: 'fehler', text: `${ergebnis.titel} Vermutliche Ursache: ${ergebnis.ursache} Was du tun kannst: ${ergebnis.tipp}` })
+        return null
+      default:
+        return null
+    }
+  }
+
+  async function vorherigeWiederherstellen() {
+    if (!vorherigeFassung) return
+    const ok = await anschreibenSpeichern(vorherigeFassung)
+    if (ok) {
+      setVorherigeFassung(null)
+      setEditorVersion((v) => v + 1)
+      setMeldung({ art: 'erfolg', text: 'Vorherige Fassung wiederhergestellt.' })
+    }
+  }
+
+  async function loeschen() {
+    if (!bewerbung) return
+    const sicher = window.confirm(
+      `Bewerbung bei „${bewerbung.firma}“ wirklich löschen? Anschreiben, Notizen und Verlauf sind danach weg.`,
+    )
+    if (!sicher) return
+    const { error } = await loescheBewerbung(bewerbung.id)
+    if (error) {
+      setMeldung({ art: 'fehler', text: 'Löschen hat nicht geklappt. Bitte Seite neu laden und noch einmal versuchen.' })
+      return
+    }
+    navigate('/', { replace: true })
+  }
+
+  if (zustand === 'laedt') return <p className="text-gray-600">Bewerbung wird geladen …</p>
+  if (zustand === 'nicht_gefunden' || zustand === 'fehler' || !bewerbung) {
+    return (
+      <section>
+        <h1 className="mb-2 text-2xl font-semibold">Bewerbung nicht gefunden</h1>
+        <p className="mb-4 text-gray-600">
+          {zustand === 'fehler'
+            ? 'Die Bewerbung konnte nicht geladen werden. Vermutlich ist die Verbindung unterbrochen. Bitte Seite neu laden.'
+            : 'Diese Bewerbung gibt es nicht (mehr). Vielleicht wurde sie gelöscht.'}
+        </p>
+        <Link to="/" className="text-blue-900 underline">
+          Zurück zum Tracker
+        </Link>
+      </section>
+    )
+  }
+
+  const fristUeberfaellig = istUeberfaellig(bewerbung.bewerbungsfrist)
+
   return (
-    <section>
-      <h1 className="mb-2 text-2xl font-semibold">Bewerbung</h1>
-      <p className="text-gray-600">Hier erscheint bald das Anschreiben zur Bewerbung {id}.</p>
-    </section>
+    <div className="space-y-6">
+      <Link to="/" className="text-sm text-blue-900 hover:underline">
+        ← Alle Bewerbungen
+      </Link>
+
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold break-words">{bewerbung.firma}</h1>
+          <p className="text-gray-700">{bewerbung.stelle}</p>
+          <p className="mt-1 text-sm text-gray-500">
+            {bewerbung.ort && `${bewerbung.ort} · `}
+            <span className={fristUeberfaellig ? 'font-medium text-red-700' : ''}>
+              Frist: {formatiereDatum(bewerbung.bewerbungsfrist)}
+              {fristUeberfaellig && ' (abgelaufen)'}
+            </span>
+            {bewerbung.beworben_am && ` · beworben am ${formatiereDatum(bewerbung.beworben_am)}`}
+          </p>
+        </div>
+        <StatusAuswahl
+          wert={bewerbung.status}
+          onAendern={statusAendern}
+          gesperrt={statusSpeichert}
+          beschriftung="Status der Bewerbung"
+        />
+      </header>
+
+      {/* sticky: Die Meldung bleibt oben im Bild, auch wenn man weit unten beim Anschreiben arbeitet. */}
+      {meldung && (
+        <div
+          role={meldung.art === 'fehler' ? 'alert' : 'status'}
+          className={`sticky top-2 z-20 flex items-start justify-between gap-3 rounded-md border p-3 text-sm shadow-md ${
+            meldung.art === 'fehler' ? 'border-red-200 bg-red-50 text-red-800' : 'border-green-200 bg-green-50 text-green-800'
+          }`}
+        >
+          <p>{meldung.text}</p>
+          <button type="button" onClick={() => setMeldung(null)} aria-label="Meldung schließen" className="shrink-0 font-bold">
+            ×
+          </button>
+        </div>
+      )}
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="space-y-6 lg:col-span-2">
+          {/* key: Kommt eine neue Fassung von der KI, wird der Editor frisch aufgebaut (sonst behält er seine Eingaben). */}
+          <AnschreibenEditor
+            key={editorVersion}
+            gespeichert={bewerbung.anschreiben_json ?? LEERE_TEILE}
+            onSpeichern={anschreibenSpeichern}
+            onAbsaetzeUmschreiben={absaetzeUmschreiben}
+            startKreativitaet={startKreativitaet(bewerbung.kreativitaet)}
+            neuSchreibtGerade={neuSchreibtGerade}
+            onNeuSchreiben={neuSchreiben}
+            onVorherigeWiederherstellen={vorherigeFassung ? vorherigeWiederherstellen : undefined}
+          />
+          <AnzeigeText text={bewerbung.job_text} url={bewerbung.job_url} />
+        </div>
+
+        <div className="space-y-6">
+          <AnalyseKasten plan={bewerbung.passungsplan} />
+          <NachverfolgungFormular bewerbung={bewerbung} onSpeichern={(a) => speichern(a, 'Gespeichert.')} />
+          <VerlaufListe verlauf={verlauf} />
+          <button type="button" onClick={loeschen} className="text-sm text-red-700 underline hover:text-red-900">
+            Bewerbung löschen
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Zuletzt verwendete Kreativität aus der Datenbank (Text) → Zahl 1–5, sonst 3. */
+function startKreativitaet(wert: string | null): Kreativitaet {
+  const zahl = parseInt(wert ?? '', 10)
+  return zahl >= 1 && zahl <= 5 ? (zahl as Kreativitaet) : 3
+}
+
+/** Die Original-Anzeige, eingeklappt – zum Nachlesen beim Prüfen des Anschreibens. */
+function AnzeigeText({ text, url }: { text: string | null; url: string | null }) {
+  if (!text && !url) return null
+  return (
+    <details className="rounded-lg border border-gray-200 bg-white p-4">
+      <summary className="cursor-pointer font-medium">Stellenanzeige anzeigen</summary>
+      {url && (
+        <a href={url} target="_blank" rel="noreferrer" className="mt-2 block text-sm break-all text-blue-900 underline">
+          {url}
+        </a>
+      )}
+      {text && <p className="mt-3 text-sm whitespace-pre-wrap text-gray-700">{text}</p>}
+    </details>
   )
 }

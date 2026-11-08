@@ -24,3 +24,22 @@ export function formatiereDatum(wert: string | null): string {
 export function istUeberfaellig(datum: string | null): boolean {
   return datum !== null && datum < heuteIso()
 }
+
+/** Zeitstempel → Wert für <input type="datetime-local"> ('YYYY-MM-DDTHH:mm', in Ortszeit). */
+export function zuDatumZeitEingabe(iso: string | null): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  const z = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`
+}
+
+/** Wert aus <input type="datetime-local"> → Zeitstempel für die Datenbank (oder null). */
+export function ausDatumZeitEingabe(wert: string): string | null {
+  return wert ? new Date(wert).toISOString() : null
+}
+
+/** Zeitstempel → '08.11.2026, 14:30' */
+export function formatiereDatumZeit(iso: string | null): string {
+  if (!iso) return '–'
+  return new Date(iso).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })
+}
