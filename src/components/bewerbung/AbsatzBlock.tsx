@@ -5,6 +5,8 @@ const SCHNELLWAHL = ['kürzer', 'konkreter', 'persönlicher', 'sachlicher', 'mit
 
 interface Props {
   nr: number
+  /** Kerngedanke des Absatzes (von der KI), falls bekannt */
+  leitsatz?: string
   text: string
   onText: (text: string) => void
   markiert: boolean
@@ -20,7 +22,7 @@ interface Props {
 
 /** Ein Absatz des Haupttexts: direkt editierbar und zum Überarbeiten durch die KI markierbar. */
 export function AbsatzBlock(props: Props) {
-  const { nr, text, onText, markiert, onMarkieren, wunsch, onWunsch, arbeitet, vorher, onRueckgaengig } = props
+  const { nr, leitsatz, text, onText, markiert, onMarkieren, wunsch, onWunsch, arbeitet, vorher, onRueckgaengig } = props
 
   function schnellwahl(begriff: string) {
     onWunsch(wunsch.trim() ? `${wunsch.trim()}, ${begriff}` : begriff)
@@ -37,7 +39,10 @@ export function AbsatzBlock(props: Props) {
   return (
     <div className={`rounded-md border-2 p-2 ${rahmen}`}>
       <div className="mb-1 flex items-center justify-between gap-2 text-xs text-gray-500">
-        <span>Absatz {nr}</span>
+        <span className="min-w-0">
+          <span className="font-medium text-gray-600">Absatz {nr}</span>
+          {leitsatz && <span className="text-gray-700"> · {leitsatz}</span>}
+        </span>
         <div className="flex items-center gap-3">
           {vorher !== undefined && !arbeitet && (
             <>

@@ -41,8 +41,8 @@ export function baueBrief(bewerbung: Bewerbung, profil: Profil | null): Brief {
   }
 }
 
-/** „Anschreiben_Uni_Jena_Projektkoordinator.docx“ – ohne Umlaute und Sonderzeichen, damit jedes System den Namen verträgt. */
-export function dateiname(firma: string, stelle: string, endung: 'docx' | 'pdf'): string {
+/** „anschreiben_Asclepion_Laser_Technologies.docx“ – ohne Umlaute und Sonderzeichen, damit jedes System den Namen verträgt. */
+export function dateiname(firma: string, endung: 'docx' | 'pdf'): string {
   const sauber = (s: string) =>
     s
       .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue')
@@ -50,5 +50,5 @@ export function dateiname(firma: string, stelle: string, endung: 'docx' | 'pdf')
       .replace(/[^A-Za-z0-9]+/g, '_')
       .replace(/^_+|_+$/g, '')
       .slice(0, 40)
-  return `Anschreiben_${sauber(firma) || 'Firma'}_${sauber(stelle) || 'Stelle'}.${endung}`
+  return `anschreiben_${sauber(firma) || 'Firma'}.${endung}`
 }

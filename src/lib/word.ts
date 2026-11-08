@@ -16,7 +16,8 @@ export async function erzeugeWord(brief: Brief): Promise<Blob> {
 
   const absatz = (text: string, extra: { fett?: boolean; vor?: number; nach?: number; rechts?: boolean } = {}) =>
     new Paragraph({
-      alignment: extra.rechts ? AlignmentType.RIGHT : AlignmentType.LEFT,
+      // Blocksatz für den Brieftext (Wunsch des Nutzers), Datum rechtsbündig
+      alignment: extra.rechts ? AlignmentType.RIGHT : AlignmentType.JUSTIFIED,
       spacing: { line: ZEILE, before: extra.vor ?? 0, after: extra.nach ?? ABSTAND_NACH },
       children: [new TextRun({ text, bold: extra.fett })],
     })

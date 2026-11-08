@@ -133,6 +133,8 @@ export interface AnschreibenTeile {
   schlusssatz: string
   grussformel: string
   absender_name: string
+  /** Kerngedanke je Absatz des Haupttexts (gleiche Reihenfolge). Fehlt bei älteren Anschreiben. */
+  leitsaetze?: string[]
 }
 
 /** Antwort 200 */
@@ -176,7 +178,7 @@ export interface AbsaetzeAnfrage {
 
 export interface AbsaetzeErfolg {
   status: 'ok'
-  absaetze: { nr: number; text: string }[]
+  absaetze: { nr: number; text: string; leitsatz?: string }[]
 }
 
 /** Fehlercodes, die n8n bei 400 zurückgibt */

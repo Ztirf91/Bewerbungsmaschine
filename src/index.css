@@ -37,7 +37,9 @@
   font-family: Calibri, Carlito, Arial, sans-serif;
   font-size: 11pt;
   line-height: 1.15;
-  text-align: left;
+  /* Blocksatz mit automatischer Silbentrennung (braucht lang="de" am Dokument), damit keine großen Lücken entstehen */
+  text-align: justify;
+  hyphens: auto;
   box-shadow: 0 2px 12px rgb(0 0 0 / 0.15);
 }
 

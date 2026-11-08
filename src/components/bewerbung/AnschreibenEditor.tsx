@@ -11,7 +11,7 @@ interface Props {
   gespeichert: AnschreibenTeile
   onSpeichern: (teile: AnschreibenTeile) => Promise<boolean>
   /** Schickt markierte Absätze an die KI. Gibt die neuen Texte zurück oder null bei Fehler (Meldung zeigt die Seite). */
-  onAbsaetzeUmschreiben: (auftraege: AbsatzAuftrag[], aktuell: string) => Promise<{ nr: number; text: string }[] | null>
+  onAbsaetzeUmschreiben: (auftraege: AbsatzAuftrag[], aktuell: string) => Promise<{ nr: number; text: string; leitsatz?: string }[] | null>
   startKreativitaet: Kreativitaet
   neuSchreibtGerade: boolean
   onNeuSchreiben: (kreativitaet: Kreativitaet, wuensche: string) => void
@@ -23,6 +23,8 @@ interface Entwurf {
   betreff: string
   anrede: string
   absaetze: string[]
+  /** Leitsatz je Absatz – leer, wenn unbekannt */
+  leitsaetze: string[]
   schlusssatz: string
   grussformel: string
   absender_name: string
@@ -30,12 +32,23 @@ interface Entwurf {
 
 function zuEntwurf(t: AnschreibenTeile): Entwurf {
   const absaetze = t.haupttext.split(/\n\s*\n/).map((a) => a.trim()).filter(Boolean)
-  return { ...t, absaetze: absaetze.length ? absaetze : [''] }
+  const liste = absaetze.length ? absaetze : ['']
+  // Leitsätze nur übernehmen, wenn ihre Zahl zu den Absätzen passt – sonst würden sie falsch zugeordnet.
+  const passend = t.leitsaetze && t.leitsaetze.length === liste.length ? t.leitsaetze : liste.map(() => '')
+  return { ...t, absaetze: liste, leitsaetze: passend }
 }
 
 function zuTeilen(e: Entwurf): AnschreibenTeile {
-  const { absaetze, ...rest } = e
-  return { ...rest, haupttext: absaetze.map((a) => a.trim()).filter(Boolean).join('\n\n') }
+  const { absaetze, leitsaetze, ...rest } = e
+  const behalten = absaetze.map((a, i) => ({ text: a.trim(), leitsatz: leitsaetze[i] ?? '' })).filter((x) => x.text)
+  const teile: AnschreibenTeile = { ...rest, haupttext: behalten.map((x) => x.text).join('\n\n') }
+  if (behalten.some((x) => x.leitsatz)) teile.leitsaetze = behalten.map((x) => x.leitsatz)
+  return teile
+}
+
+/** Vergleicht zwei Fassungen inhaltlich (Leitsätze sind eine Liste, daher per JSON). */
+function gleich(a: AnschreibenTeile, b: AnschreibenTeile) {
+  return JSON.stringify({ ...a, leitsaetze: a.leitsaetze ?? [] }) === JSON.stringify({ ...b, leitsaetze: b.leitsaetze ?? [] })
 }
 
 /** Ganzes Anschreiben mit nummerierten Absätzen – damit die KI weiß, wo die markierten Absätze stehen. */
@@ -53,11 +66,12 @@ export function AnschreibenEditor(props: Props) {
   const [kiArbeitet, setKiArbeitet] = useState(false)
   /** Text vor der KI-Überarbeitung je Absatz – für „Rückgängig“ */
   const [vorher, setVorher] = useState<Record<number, string>>({})
+  const [vorherLeit, setVorherLeit] = useState<Record<number, string>>({})
 
   const teile = zuTeilen(entwurf)
   // Vergleich mit dem gespeicherten Stand in derselben Form (Absätze bereinigt), sonst gälte er sofort als „geändert“.
   const basis = zuTeilen(zuEntwurf(gespeichert))
-  const geaendert = (Object.keys(teile) as (keyof AnschreibenTeile)[]).some((k) => teile[k] !== basis[k])
+  const geaendert = !gleich(teile, basis)
   const floskeln = findeFloskeln(teile)
   const woerter = zaehleWoerter(teile.haupttext)
   const anzahlMarkiert = Object.keys(markiert).length
@@ -66,7 +80,7 @@ export function AnschreibenEditor(props: Props) {
   // Während markierte Absätze überarbeitet werden, läuft die Maschine.
   useMaschinenArbeit('absaetze', kiArbeitet, 'Markierte Absätze werden überarbeitet …')
 
-  function feld(name: Exclude<keyof Entwurf, 'absaetze'>, wert: string) {
+  function feld(name: Exclude<keyof Entwurf, 'absaetze' | 'leitsaetze'>, wert: string) {
     setEntwurf((alt) => ({ ...alt, [name]: wert }))
   }
 
@@ -95,20 +109,28 @@ export function AnschreibenEditor(props: Props) {
     if (!ergebnis) return
 
     const sicherung: Record<number, string> = { ...vorher }
+    const sicherungLeit: Record<number, string> = { ...vorherLeit }
     const neueAbsaetze = [...entwurf.absaetze]
-    for (const { nr, text } of ergebnis) {
+    const neueLeitsaetze = [...entwurf.leitsaetze]
+    for (const { nr, text, leitsatz } of ergebnis) {
       const index = nr - 1
       if (index < 0 || index >= neueAbsaetze.length || !text?.trim()) continue
-      if (sicherung[index] === undefined) sicherung[index] = neueAbsaetze[index]
+      if (sicherung[index] === undefined) {
+        sicherung[index] = neueAbsaetze[index]
+        sicherungLeit[index] = neueLeitsaetze[index] ?? ''
+      }
       neueAbsaetze[index] = text.trim()
+      if (leitsatz?.trim()) neueLeitsaetze[index] = leitsatz.trim()
     }
-    setEntwurf((alt) => ({ ...alt, absaetze: neueAbsaetze }))
+    setEntwurf((alt) => ({ ...alt, absaetze: neueAbsaetze, leitsaetze: neueLeitsaetze }))
+    setVorherLeit(sicherungLeit)
     setVorher(sicherung)
     setMarkiert({})
   }
 
   function rueckgaengig(index: number) {
     absatzText(index, vorher[index])
+    setEntwurf((alt) => ({ ...alt, leitsaetze: alt.leitsaetze.map((l, i) => (i === index ? (vorherLeit[index] ?? l) : l)) }))
     setVorher((alt) => {
       const neu = { ...alt }
       delete neu[index]
@@ -160,6 +182,7 @@ export function AnschreibenEditor(props: Props) {
               <AbsatzBlock
                 key={index}
                 nr={index + 1}
+                leitsatz={entwurf.leitsaetze[index]}
                 text={absatz}
                 onText={(t) => absatzText(index, t)}
                 markiert={index in markiert}

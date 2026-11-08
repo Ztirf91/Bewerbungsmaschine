@@ -26,7 +26,7 @@ export function BriefDruckPage() {
       }
       setBrief(baueBrief(b.bewerbung, p.profil))
       // Der Titel wird beim „Als PDF speichern“ als Dateiname vorgeschlagen.
-      document.title = dateiname(b.bewerbung.firma, b.bewerbung.stelle, 'pdf').replace(/\.pdf$/, '')
+      document.title = dateiname(b.bewerbung.firma, 'pdf').replace(/\.pdf$/, '')
     })
     return () => {
       abgebrochen = true

@@ -19,7 +19,7 @@ export function DownloadKasten({ bewerbung }: { bewerbung: Bewerbung }) {
       // Erst beim Klick laden – die Word-Bibliothek ist groß.
       const { erzeugeWord, speichereDatei } = await import('../../lib/word')
       const blob = await erzeugeWord(baueBrief(bewerbung, profil))
-      speichereDatei(blob, dateiname(bewerbung.firma, bewerbung.stelle, 'docx'))
+      speichereDatei(blob, dateiname(bewerbung.firma, 'docx'))
     } catch {
       setFehler('Die Word-Datei konnte nicht erstellt werden. Vermutlich ist die Verbindung kurz weg gewesen – bitte noch einmal versuchen.')
     } finally {
