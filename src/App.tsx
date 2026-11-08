@@ -3,6 +3,7 @@ import { AuthProvider } from './auth/AuthProvider'
 import { GeschuetzteRoute } from './auth/GeschuetzteRoute'
 import { Layout } from './components/Layout'
 import { BewerbungPage } from './pages/BewerbungPage'
+import { BriefDruckPage } from './pages/BriefDruckPage'
 import { LoginPage } from './pages/LoginPage'
 import { NeueBewerbungPage } from './pages/NeueBewerbungPage'
 import { NichtGefundenPage } from './pages/NichtGefundenPage'
@@ -18,6 +19,8 @@ export default function App() {
 
           {/* Alles hierunter nur mit Login */}
           <Route element={<GeschuetzteRoute />}>
+            {/* Druckansicht ohne Navigation */}
+            <Route path="/bewerbung/:id/druck" element={<BriefDruckPage />} />
             <Route element={<Layout />}>
               <Route index element={<TrackerPage />} />
               <Route path="/profil" element={<ProfilPage />} />

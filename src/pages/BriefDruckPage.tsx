@@ -1,0 +1,79 @@
+import { useEffect, useState } from 'react'
+import { useParams } from 'react-router'
+import { useAuth } from '../auth/AuthContext'
+import { baueBrief, dateiname, type Brief } from '../lib/brief'
+import { ladeBewerbung, ladeProfil } from '../lib/supabase'
+
+/**
+ * Druckansicht des Anschreibens (A4). Öffnet sich in einem neuen Tab und startet den Druckdialog –
+ * dort „Als PDF speichern“ wählen. Das Layout steht in index.css unter „Brief“.
+ */
+export function BriefDruckPage() {
+  const { id } = useParams()
+  const { session } = useAuth()
+  const userId = session?.user.id
+  const [brief, setBrief] = useState<Brief | null>(null)
+  const [fehler, setFehler] = useState(false)
+
+  useEffect(() => {
+    if (!id || !userId) return
+    let abgebrochen = false
+    Promise.all([ladeBewerbung(id), ladeProfil(userId)]).then(([b, p]) => {
+      if (abgebrochen) return
+      if (!b.bewerbung) {
+        setFehler(true)
+        return
+      }
+      setBrief(baueBrief(b.bewerbung, p.profil))
+      // Der Titel wird beim „Als PDF speichern“ als Dateiname vorgeschlagen.
+      document.title = dateiname(b.bewerbung.firma, b.bewerbung.stelle, 'pdf').replace(/\.pdf$/, '')
+    })
+    return () => {
+      abgebrochen = true
+    }
+  }, [id, userId])
+
+  // Druckdialog automatisch öffnen, sobald der Brief dargestellt ist (kurz warten, bis die Schrift geladen ist).
+  useEffect(() => {
+    if (!brief) return
+    const timer = setTimeout(() => window.print(), 400)
+    return () => clearTimeout(timer)
+  }, [brief])
+
+  if (fehler) return <p className="p-8">Die Bewerbung wurde nicht gefunden.</p>
+  if (!brief) return <p className="p-8 text-gray-600">Brief wird vorbereitet …</p>
+
+  return (
+    <div className="brief-umgebung">
+      <div className="nicht-drucken mx-auto flex max-w-[210mm] items-center justify-between gap-4 py-4 text-sm">
+        <span className="text-gray-600">
+          Im Druckfenster bei „Ziel“ <strong>„Als PDF speichern“</strong> wählen. Kopf- und Fußzeilen des Browsers ausschalten.
+        </span>
+        <button
+          type="button"
+          onClick={() => window.print()}
+          className="rounded-md bg-blue-900 px-4 py-2 font-medium text-white hover:bg-blue-800"
+        >
+          Drucken / als PDF speichern
+        </button>
+      </div>
+
+      <article className="brief-blatt">
+        <p className="brief-datum">{brief.datum}</p>
+        <p className="brief-betreff">{brief.betreff}</p>
+        <p>{brief.anrede}</p>
+        {brief.absaetze.map((absatz, i) => (
+          <p key={i}>{absatz}</p>
+        ))}
+        <p>{brief.schlusssatz}</p>
+        <p className="brief-gruss">{brief.grussformel}</p>
+        <p className="brief-name">{brief.name}</p>
+
+        <footer className="brief-fuss">
+          <p className="brief-fuss-name">{brief.fussName}</p>
+          <p>{brief.fussKontakt}</p>
+        </footer>
+      </article>
+    </div>
+  )
+}

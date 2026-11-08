@@ -1,1 +1,90 @@
 @import "tailwindcss";
+
+/* ---------- Brief (Druckansicht für PDF, Layout laut CLAUDE.md Abschnitt 8) ---------- */
+/* Feste Maße in mm/pt statt Tailwind-Klassen, weil es hier um ein Papierformat geht. */
+
+.brief-umgebung {
+  background: #e5e7eb;
+  min-height: 100vh;
+  padding-bottom: 2rem;
+}
+
+.brief-blatt {
+  position: relative;
+  box-sizing: border-box;
+  width: 210mm;
+  height: 297mm;
+  margin: 0 auto;
+  padding: 25mm 25mm 30mm;
+  background: #fff;
+  color: #000;
+  /* Calibri (Windows), sonst die metrisch gleiche Carlito, sonst Arial – nur lokale Schriften, nichts aus dem Netz */
+  font-family: Calibri, Carlito, Arial, sans-serif;
+  font-size: 11pt;
+  line-height: 1.15;
+  text-align: left;
+  box-shadow: 0 2px 12px rgb(0 0 0 / 0.15);
+}
+
+.brief-blatt p {
+  margin: 0 0 11pt;
+  white-space: pre-line; /* einzelne Zeilenumbrüche im Text bleiben erhalten */
+}
+
+.brief-datum {
+  text-align: right;
+}
+
+.brief-blatt .brief-betreff {
+  margin-top: 30mm;
+  font-weight: 700;
+}
+
+.brief-blatt .brief-gruss {
+  margin-bottom: 0;
+}
+
+/* Platz für die Unterschrift */
+.brief-blatt .brief-name {
+  margin-top: 16mm;
+}
+
+.brief-fuss {
+  position: absolute;
+  left: 25mm;
+  right: 25mm;
+  bottom: 12mm;
+  text-align: center;
+  font-size: 10pt;
+}
+
+.brief-fuss p {
+  margin: 0;
+}
+
+.brief-fuss .brief-fuss-name {
+  font-size: 11pt;
+  font-weight: 700;
+  color: #1f3864;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 0;
+  }
+
+  .nicht-drucken {
+    display: none !important;
+  }
+
+  .brief-umgebung {
+    background: #fff;
+    padding: 0;
+  }
+
+  .brief-blatt {
+    margin: 0;
+    box-shadow: none;
+  }
+}

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { AnalyseKasten } from '../components/bewerbung/AnalyseKasten'
 import { AnschreibenEditor } from '../components/bewerbung/AnschreibenEditor'
+import { DownloadKasten } from '../components/bewerbung/DownloadKasten'
 import { NachverfolgungFormular } from '../components/bewerbung/NachverfolgungFormular'
 import { VerlaufListe } from '../components/bewerbung/VerlaufListe'
 import { StatusAuswahl } from '../components/StatusAuswahl'
@@ -249,6 +250,7 @@ export function BewerbungPage() {
         </div>
 
         <div className="space-y-6">
+          <DownloadKasten bewerbung={bewerbung} />
           <AnalyseKasten plan={bewerbung.passungsplan} />
           <NachverfolgungFormular bewerbung={bewerbung} onSpeichern={(a) => speichern(a, 'Gespeichert.')} />
           <VerlaufListe verlauf={verlauf} />
