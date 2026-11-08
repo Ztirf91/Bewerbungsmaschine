@@ -33,21 +33,21 @@ export function DownloadKasten({ bewerbung }: { bewerbung: Bewerbung }) {
   }
 
   return (
-    <section className="space-y-3 rounded-lg border border-gray-200 bg-white p-4">
+    <section id="download" className="space-y-3 rounded-lg border border-gray-200 bg-white p-4">
       <h2 className="text-lg font-semibold">Herunterladen</h2>
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
           onClick={alsWord}
           disabled={erzeugt}
-          className="rounded-md bg-blue-900 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800 disabled:opacity-50"
+          className="rounded-md bg-petrol px-4 py-2 text-sm font-medium text-white hover:bg-petrol-dunkel disabled:opacity-50"
         >
           {erzeugt ? 'Wird erstellt …' : 'Als Word (.docx)'}
         </button>
         <button
           type="button"
           onClick={alsPdf}
-          className="rounded-md border border-blue-900 px-4 py-2 text-sm font-medium text-blue-900 hover:bg-blue-50"
+          className="rounded-md border border-petrol px-4 py-2 text-sm font-medium text-petrol hover:bg-petrol-hell"
         >
           Als PDF
         </button>

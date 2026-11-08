@@ -98,7 +98,10 @@ export type BewerbungKurz = Pick<
   | 'beworben_am'
   | 'naechster_schritt'
   | 'naechster_schritt_am'
->
+> & {
+  /** „hoch“ | „mittel“ | „gering“ aus dem Passungsplan */
+  passung: string | null
+}
 
 /** Eine Zeile der Tabelle `bewerbungen_verlauf` (nur lesen, wird per Trigger geschrieben). */
 export interface VerlaufEintrag {

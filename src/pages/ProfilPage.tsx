@@ -2,6 +2,7 @@ import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { Eingabefeld, eingabeKlassen } from '../components/Eingabefeld'
 import { lesePdfText } from '../lib/pdf'
+import { springeZu, useMaschinenKnoepfe } from '../maschine/maschine'
 import { ladeProfil, speichereProfil } from '../lib/supabase'
 import type { Profil, ProfilEingabe } from '../types'
 
@@ -59,6 +60,9 @@ export function ProfilPage() {
   const [geaendert, setGeaendert] = useState(false)
   const [zuletztGespeichert, setZuletztGespeichert] = useState<string | null>(null)
   const [meldung, setMeldung] = useState<Meldung>(null)
+
+  // Abkürzung an der Maschine: „Infos zu mir“ = der Lebenslauf.
+  useMaschinenKnoepfe({ trichter: { titel: 'Lebenslauf', onClick: () => springeZu('lebenslauf') } })
 
   // Beim Öffnen der Seite das gespeicherte Profil laden.
   useEffect(() => {
@@ -201,11 +205,11 @@ export function ProfilPage() {
         </div>
       </fieldset>
 
-      <fieldset className="space-y-4 rounded-lg border border-gray-200 bg-white p-4">
+      <fieldset id="lebenslauf" className="space-y-4 rounded-lg border border-gray-200 bg-white p-4">
         <legend className="px-1 font-medium">Lebenslauf</legend>
 
         <div>
-          <label className="inline-block cursor-pointer rounded-md border border-blue-900 px-4 py-2 text-sm font-medium text-blue-900 hover:bg-blue-50">
+          <label className="inline-block cursor-pointer rounded-md border border-petrol px-4 py-2 text-sm font-medium text-petrol hover:bg-petrol-hell">
             {liestPdf ? 'PDF wird gelesen …' : 'Lebenslauf-PDF auswählen'}
             <input
               type="file"
@@ -249,7 +253,7 @@ export function ProfilPage() {
         <button
           type="submit"
           disabled={speichert || liestPdf}
-          className="rounded-md bg-blue-900 px-5 py-2 font-medium text-white hover:bg-blue-800 disabled:opacity-50"
+          className="rounded-md bg-petrol px-5 py-2 font-medium text-white hover:bg-petrol-dunkel disabled:opacity-50"
         >
           {speichert ? 'Wird gespeichert …' : 'Profil speichern'}
         </button>

@@ -5,9 +5,11 @@ import { AnschreibenEditor } from '../components/bewerbung/AnschreibenEditor'
 import { DownloadKasten } from '../components/bewerbung/DownloadKasten'
 import { NachverfolgungFormular } from '../components/bewerbung/NachverfolgungFormular'
 import { VerlaufListe } from '../components/bewerbung/VerlaufListe'
+import { PassungsEinschaetzung } from '../components/Passung'
 import { StatusAuswahl } from '../components/StatusAuswahl'
 import { schreibeAbsaetzeUm, schreibeNeu } from '../lib/api'
-import { LEERE_TEILE, setzeZusammen } from '../lib/anschreiben'
+import { findeFloskeln, LEERE_TEILE, setzeZusammen } from '../lib/anschreiben'
+import { springeZu, useMaschinenArbeit, useMaschinenKnoepfe } from '../maschine/maschine'
 import { formatiereDatum, istUeberfaellig } from '../lib/datum'
 import { abmelden, aktualisiereBewerbung, ladeBewerbung, ladeVerlauf, loescheBewerbung } from '../lib/supabase'
 import type { AbsatzAuftrag, AnschreibenTeile, Bewerbung, BewerbungAenderung, BewerbungStatus, Kreativitaet, VerlaufEintrag } from '../types'
@@ -28,6 +30,27 @@ export function BewerbungPage() {
   const [vorherigeFassung, setVorherigeFassung] = useState<AnschreibenTeile | null>(null)
   /** Zählt hoch, wenn eine Fassung von außen kommt (KI oder Wiederherstellen) – dann baut sich der Editor neu auf. */
   const [editorVersion, setEditorVersion] = useState(0)
+
+  // Große Maschine: läuft beim Neu-Schreiben, Abkürzungen zu den Bereichen dieser Seite.
+  useMaschinenArbeit('neu-schreiben', neuSchreibtGerade, 'Das ganze Anschreiben wird neu geschrieben …')
+  const floskelAnzahl = bewerbung?.anschreiben_json ? findeFloskeln(bewerbung.anschreiben_json).length : 0
+  useMaschinenKnoepfe(
+    bewerbung
+      ? {
+          trichter: {
+            titel: 'Stellenanzeige',
+            onClick: () => {
+              const details = document.getElementById('anzeige') as HTMLDetailsElement | null
+              if (details) details.open = true
+              springeZu('anzeige')
+            },
+          },
+          scanner: { titel: 'Analyse', wert: bewerbung.passungsplan?.passung ? `Passung ${bewerbung.passungsplan.passung}` : undefined, onClick: () => springeZu('analyse') },
+          filter: { titel: 'Floskeln', wert: String(floskelAnzahl), onClick: () => springeZu('anschreiben') },
+          ausgabe: { titel: 'Herunterladen', onClick: () => springeZu('download') },
+        }
+      : {},
+  )
 
   const verlaufNeuLaden = useCallback(async (bewerbungId: string) => {
     const { verlauf } = await ladeVerlauf(bewerbungId)
@@ -182,7 +205,7 @@ export function BewerbungPage() {
             ? 'Die Bewerbung konnte nicht geladen werden. Vermutlich ist die Verbindung unterbrochen. Bitte Seite neu laden.'
             : 'Diese Bewerbung gibt es nicht (mehr). Vielleicht wurde sie gelöscht.'}
         </p>
-        <Link to="/" className="text-blue-900 underline">
+        <Link to="/" className="text-petrol underline">
           Zurück zum Tracker
         </Link>
       </section>
@@ -193,7 +216,7 @@ export function BewerbungPage() {
 
   return (
     <div className="space-y-6">
-      <Link to="/" className="text-sm text-blue-900 hover:underline">
+      <Link to="/" className="text-sm text-petrol hover:underline">
         ← Alle Bewerbungen
       </Link>
 
@@ -222,7 +245,7 @@ export function BewerbungPage() {
       {meldung && (
         <div
           role={meldung.art === 'fehler' ? 'alert' : 'status'}
-          className={`sticky top-2 z-20 flex items-start justify-between gap-3 rounded-md border p-3 text-sm shadow-md ${
+          className={`sticky top-16 z-20 flex items-start justify-between gap-3 rounded-md border p-3 text-sm shadow-md ${
             meldung.art === 'fehler' ? 'border-red-200 bg-red-50 text-red-800' : 'border-green-200 bg-green-50 text-green-800'
           }`}
         >
@@ -232,6 +255,8 @@ export function BewerbungPage() {
           </button>
         </div>
       )}
+
+      <PassungsEinschaetzung plan={bewerbung.passungsplan} />
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
@@ -273,10 +298,10 @@ function startKreativitaet(wert: string | null): Kreativitaet {
 function AnzeigeText({ text, url }: { text: string | null; url: string | null }) {
   if (!text && !url) return null
   return (
-    <details className="rounded-lg border border-gray-200 bg-white p-4">
+    <details id="anzeige" className="rounded-lg border border-gray-200 bg-white p-4">
       <summary className="cursor-pointer font-medium">Stellenanzeige anzeigen</summary>
       {url && (
-        <a href={url} target="_blank" rel="noreferrer" className="mt-2 block text-sm break-all text-blue-900 underline">
+        <a href={url} target="_blank" rel="noreferrer" className="mt-2 block text-sm break-all text-petrol underline">
           {url}
         </a>
       )}

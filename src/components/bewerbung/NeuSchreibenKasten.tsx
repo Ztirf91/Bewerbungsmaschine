@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Kreativitaet } from '../../types'
 import { eingabeKlassen } from '../Eingabefeld'
+import { useMaschinenRegler } from '../../maschine/maschine'
 import { KreativitaetAuswahl } from '../KreativitaetAuswahl'
 
 interface Props {
@@ -16,6 +17,12 @@ export function NeuSchreibenKasten({ startKreativitaet, laeuft, onStart }: Props
   const [wuensche, setWuensche] = useState('')
   const [sekunden, setSekunden] = useState(0)
 
+  // Dreht man am „Mehr Ich“-Regler der Maschine, öffnet sich dieser Kasten mit der gewählten Stufe.
+  useMaschinenRegler(kreativitaet, (stufe) => {
+    setKreativitaet(stufe)
+    setOffen(true)
+  })
+
   useEffect(() => {
     if (!laeuft) return
     const intervall = setInterval(() => setSekunden((s) => s + 1), 1000)
@@ -27,7 +34,7 @@ export function NeuSchreibenKasten({ startKreativitaet, laeuft, onStart }: Props
       <button
         type="button"
         onClick={() => setOffen(true)}
-        className="rounded-md border border-blue-900 px-4 py-2 text-sm font-medium text-blue-900 hover:bg-blue-50"
+        className="rounded-md border border-petrol px-4 py-2 text-sm font-medium text-petrol hover:bg-petrol-hell"
       >
         Ganzes Anschreiben neu schreiben …
       </button>
@@ -35,7 +42,7 @@ export function NeuSchreibenKasten({ startKreativitaet, laeuft, onStart }: Props
   }
 
   return (
-    <div className="space-y-3 rounded-md border border-blue-200 bg-blue-50/50 p-3">
+    <div className="space-y-3 rounded-md border border-petrol-rand bg-petrol-hell/50 p-3">
       <label className="block">
         <span className="mb-1 block text-sm font-medium">Was soll am ganzen Anschreiben anders werden?</span>
         <textarea
@@ -52,9 +59,9 @@ export function NeuSchreibenKasten({ startKreativitaet, laeuft, onStart }: Props
       <KreativitaetAuswahl wert={kreativitaet} onAendern={setKreativitaet} gesperrt={laeuft} />
 
       {laeuft ? (
-        <div className="flex items-center gap-3 text-sm text-blue-900" role="status" aria-live="polite">
-          <span className="h-4 w-4 animate-spin rounded-full border-2 border-blue-900 border-t-transparent" />
-          Anschreiben wird überarbeitet … ({sekunden} s, meist 20–60 s)
+        <div className="flex items-center gap-3 text-sm text-petrol" role="status">
+          <span className="h-4 w-4 animate-spin rounded-full border-2 border-petrol border-t-transparent" />
+          Die Maschine schreibt das Anschreiben neu … ({sekunden} s, meist 20–60 s)
         </div>
       ) : (
         <div className="flex flex-wrap gap-3">
@@ -64,7 +71,7 @@ export function NeuSchreibenKasten({ startKreativitaet, laeuft, onStart }: Props
               setSekunden(0)
               onStart(kreativitaet, wuensche.trim())
             }}
-            className="rounded-md bg-blue-900 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800"
+            className="rounded-md bg-petrol px-4 py-2 text-sm font-medium text-white hover:bg-petrol-dunkel"
           >
             Neu schreiben
           </button>

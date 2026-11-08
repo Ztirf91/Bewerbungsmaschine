@@ -1,5 +1,20 @@
 @import "tailwindcss";
 
+/*
+ * Farben der App – abgeleitet von der Bewerbungsmaschine (Petrol, Orange, Creme).
+ * Hier zentral festgelegt: Ein Wert ändern ändert ihn überall (z. B. bg-petrol, text-orange).
+ */
+@theme {
+  --color-petrol: #1f6f6b;
+  --color-petrol-dunkel: #165451;
+  --color-petrol-mittel: #4f9a95;
+  --color-petrol-rand: #a9d1ce;
+  --color-petrol-hell: #e3f0ee;
+  --color-orange: #e8792b;
+  --color-creme: #f6ede3;
+  --color-tinte: #16201f;
+}
+
 /* ---------- Brief (Druckansicht für PDF, Layout laut CLAUDE.md Abschnitt 8) ---------- */
 /* Feste Maße in mm/pt statt Tailwind-Klassen, weil es hier um ein Papierformat geht. */
 

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Navigate } from 'react-router'
 import { useAuth } from '../auth/AuthContext'
+import { MaschinenBuehne } from '../components/MaschinenBuehne'
 import { sendeMagicLink } from '../lib/supabase'
 
 type Zustand = 'eingabe' | 'sendet' | 'gesendet' | 'fehler' | 'zu_viele'
@@ -26,9 +27,13 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gray-50 px-4">
-      <div className="w-full max-w-sm rounded-lg border border-gray-200 bg-white p-6 shadow-sm">
-        <h1 className="mb-1 text-xl font-semibold text-blue-900">Bewerbungsmaschine</h1>
+    <div className="flex min-h-screen flex-col items-center justify-center gap-6 bg-black px-4 py-8">
+      {/* Login: nur das Standbild, kein Video (CLAUDE.md Abschnitt 11) */}
+      <div className="w-full max-w-3xl">
+        <MaschinenBuehne laeuft={false} />
+      </div>
+      <div className="w-full max-w-sm rounded-2xl bg-creme/95 p-6 text-gray-900 shadow-2xl">
+        <h1 className="mb-1 text-xl font-semibold text-petrol">Bewerbungsmaschine</h1>
         <p className="mb-6 text-sm text-gray-600">
           Melde dich mit deiner E-Mail-Adresse an. Du bekommst einen Link zum Einloggen.
         </p>
@@ -47,13 +52,13 @@ export function LoginPage() {
                 autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full rounded-md border border-gray-300 px-3 py-2 focus:border-blue-900 focus:outline-none"
+                className="w-full rounded-md border border-gray-300 px-3 py-2 focus:border-petrol focus:outline-none"
               />
             </label>
             <button
               type="submit"
               disabled={zustand === 'sendet'}
-              className="w-full rounded-md bg-blue-900 px-4 py-2 font-medium text-white hover:bg-blue-800 disabled:opacity-50"
+              className="w-full rounded-md bg-petrol px-4 py-2 font-medium text-white hover:bg-petrol-dunkel disabled:opacity-50"
             >
               {zustand === 'sendet' ? 'Wird gesendet …' : 'Login-Link anfordern'}
             </button>

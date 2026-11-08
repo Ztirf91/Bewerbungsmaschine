@@ -3,7 +3,7 @@ import { STATUS_WERTE, type BewerbungStatus } from '../types'
 /** Farbe je Status, damit man den Stand in der Liste auf einen Blick sieht. */
 const statusFarben: Record<BewerbungStatus, string> = {
   Entwurf: 'bg-gray-100 text-gray-800 border-gray-300',
-  Beworben: 'bg-blue-50 text-blue-900 border-blue-200',
+  Beworben: 'bg-petrol-hell text-petrol border-petrol-rand',
   Interview: 'bg-amber-50 text-amber-900 border-amber-200',
   Absage: 'bg-red-50 text-red-800 border-red-200',
   Zusage: 'bg-green-50 text-green-800 border-green-200',

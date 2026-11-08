@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
+import { PassungsKennzeichen } from '../components/Passung'
 import { StatusAuswahl } from '../components/StatusAuswahl'
 import { formatiereDatum, istUeberfaellig } from '../lib/datum'
 import { aendereStatus, ladeBewerbungen } from '../lib/supabase'
+import { useMaschinenKnoepfe } from '../maschine/maschine'
 import { STATUS_WERTE, type BewerbungKurz, type BewerbungStatus } from '../types'
 
 type Filter = BewerbungStatus | 'Alle'
@@ -26,6 +28,10 @@ export function TrackerPage() {
   const [fehler, setFehler] = useState<string | null>(null)
   const [filter, setFilter] = useState<Filter>('Alle')
   const [speichertId, setSpeichertId] = useState<string | null>(null)
+  const navigate = useNavigate()
+
+  // Abkürzung an der Maschine: Oben in den Trichter kommt eine neue Anzeige.
+  useMaschinenKnoepfe({ trichter: { titel: 'Neue Bewerbung', onClick: () => navigate('/neu') } })
 
   useEffect(() => {
     let abgebrochen = false
@@ -71,7 +77,7 @@ export function TrackerPage() {
     <section>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-semibold">Meine Bewerbungen</h1>
-        <Link to="/neu" className="rounded-md bg-blue-900 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800">
+        <Link to="/neu" className="rounded-md bg-petrol px-4 py-2 text-sm font-medium text-white hover:bg-petrol-dunkel">
           Neue Bewerbung
         </Link>
       </div>
@@ -108,7 +114,7 @@ function LeererZustand() {
     <div className="rounded-lg border border-dashed border-gray-300 bg-white p-8 text-center">
       <p className="mb-2 font-medium">Noch keine Bewerbungen</p>
       <p className="text-sm text-gray-600">
-        Lege unter <Link to="/neu" className="text-blue-900 underline">Neue Bewerbung</Link> deinen ersten Entwurf an.
+        Lege unter <Link to="/neu" className="text-petrol underline">Neue Bewerbung</Link> deinen ersten Entwurf an.
       </p>
     </div>
   )
@@ -137,7 +143,7 @@ function FilterLeiste({ filter, onFilter, gesamt, anzahlJeStatus }: FilterLeiste
           className={[
             'rounded-full border px-3 py-1 text-sm',
             filter === wert
-              ? 'border-blue-900 bg-blue-900 text-white'
+              ? 'border-petrol bg-petrol text-white'
               : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-100',
           ].join(' ')}
         >
@@ -174,6 +180,7 @@ function BewerbungTabelle({ bewerbungen, onStatus, speichertId }: ListeProps) {
         <thead className="border-b border-gray-200 bg-gray-50 text-gray-600">
           <tr>
             <th className="px-3 py-2 font-medium">Firma / Stelle</th>
+            <th className="px-3 py-2 font-medium">Chancen</th>
             <th className="px-3 py-2 font-medium">Status</th>
             <th className="px-3 py-2 font-medium">Erstellt</th>
             <th className="px-3 py-2 font-medium">Beworben</th>
@@ -185,10 +192,13 @@ function BewerbungTabelle({ bewerbungen, onStatus, speichertId }: ListeProps) {
           {bewerbungen.map((b) => (
             <tr key={b.id} className="border-b border-gray-100 last:border-0">
               <td className="px-3 py-2">
-                <Link to={`/bewerbung/${b.id}`} className="font-medium text-blue-900 hover:underline">
+                <Link to={`/bewerbung/${b.id}`} className="font-medium text-petrol hover:underline">
                   {b.firma}
                 </Link>
                 <div className="text-gray-600">{b.stelle}</div>
+              </td>
+              <td className="px-3 py-2">
+                <PassungsKennzeichen passung={b.passung} />
               </td>
               <td className="px-3 py-2">
                 <StatusAuswahl
@@ -220,7 +230,7 @@ function BewerbungKarten({ bewerbungen, onStatus, speichertId }: ListeProps) {
         <li key={b.id} className="rounded-lg border border-gray-200 bg-white p-4">
           <div className="mb-2 flex items-start justify-between gap-2">
             <div>
-              <Link to={`/bewerbung/${b.id}`} className="font-medium text-blue-900 hover:underline">
+              <Link to={`/bewerbung/${b.id}`} className="font-medium text-petrol hover:underline">
                 {b.firma}
               </Link>
               <div className="text-sm text-gray-600">{b.stelle}</div>
@@ -233,6 +243,10 @@ function BewerbungKarten({ bewerbungen, onStatus, speichertId }: ListeProps) {
             />
           </div>
           <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
+            <dt className="text-gray-500">Chancen</dt>
+            <dd>
+              <PassungsKennzeichen passung={b.passung} />
+            </dd>
             <dt className="text-gray-500">Erstellt</dt>
             <dd>{formatiereDatum(b.erstellt_am)}</dd>
             <dt className="text-gray-500">Beworben</dt>

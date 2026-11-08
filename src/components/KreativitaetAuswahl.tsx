@@ -1,12 +1,6 @@
+import { STUFEN } from '../lib/kreativitaet'
 import type { Kreativitaet } from '../types'
 
-const STUFEN: { wert: Kreativitaet; name: string; beschreibung: string }[] = [
-  { wert: 1, name: 'nüchtern', beschreibung: 'klassisch, zurückhaltend, direkt zur Sache' },
-  { wert: 2, name: 'sachlich', beschreibung: 'knapp, mit konkretem Beleg im ersten Satz' },
-  { wert: 3, name: 'ausgewogen', beschreibung: 'sachlich mit erkennbarer eigener Stimme' },
-  { wert: 4, name: 'persönlich', beschreibung: 'Einstieg über eigene Erfahrung, mehr Motivation' },
-  { wert: 5, name: 'mutig', beschreibung: 'starke These am Anfang, freier Aufbau' },
-]
 
 interface Props {
   wert: Kreativitaet
@@ -25,7 +19,7 @@ export function KreativitaetAuswahl({ wert, onAendern, gesperrt }: Props) {
             key={stufe.wert}
             className={[
               'cursor-pointer rounded-md border p-2 text-sm',
-              wert === stufe.wert ? 'border-blue-900 bg-blue-50' : 'border-gray-300 bg-white hover:bg-gray-50',
+              wert === stufe.wert ? 'border-petrol bg-petrol-hell' : 'border-gray-300 bg-white hover:bg-gray-50',
             ].join(' ')}
           >
             <input

@@ -6,6 +6,7 @@ import { KreativitaetAuswahl } from '../components/KreativitaetAuswahl'
 import { erstelleBewerbung } from '../lib/api'
 import { formatiereDatum } from '../lib/datum'
 import { lesePdfText } from '../lib/pdf'
+import { springeZu, useMaschinenArbeit, useMaschinenKnoepfe, useMaschinenRegler } from '../maschine/maschine'
 import { abmelden, ladeProfil } from '../lib/supabase'
 import type { FruehereBewerbung, Kreativitaet } from '../types'
 
@@ -27,7 +28,7 @@ function meldungFuerCode(code: string, meldungVonN8n: string): Meldung {
         titel: 'Die Anzeige ließ sich über den Link nicht abrufen.',
         ursache:
           'Viele Jobportale (z. B. StepStone, Indeed, LinkedIn) sperren automatische Abrufe oder laden den Text erst per Skript nach.',
-        tipp: 'Öffne die Anzeige im Browser, markiere den Text (Strg+A, Strg+C) und füge ihn im Reiter „Text“ ein.',
+        tipp: 'Öffne die Anzeige im Browser und füge den Text im Reiter „Text“ ein (Strg+A, Strg+C) – oder speichere sie als PDF (Strg+P → „Als PDF speichern“) und lade sie im Reiter „PDF“ hoch.',
       }
     case 'kein_profil':
       return {
@@ -54,13 +55,36 @@ function meldungFuerCode(code: string, meldungVonN8n: string): Meldung {
   }
 }
 
-/** Fortschrittstexte nach vergangener Zeit. Grobe Schätzung – n8n meldet keinen echten Zwischenstand. */
+/**
+ * Portale, die Abrufe vom n8n-Server blockieren (getestet: StepStone antwortet dem Server gar nicht).
+ * Bei diesen Links weist die App sofort auf Text/PDF hin, statt den Nutzer 20 s warten zu lassen.
+ */
+const GESPERRTE_PORTALE: Record<string, string> = {
+  'stepstone.': 'StepStone',
+  'indeed.': 'Indeed',
+  'linkedin.': 'LinkedIn',
+  'xing.': 'XING',
+  'glassdoor.': 'Glassdoor',
+}
+
+function gesperrtesPortal(url: string): string | null {
+  const klein = url.toLowerCase()
+  for (const [teil, name] of Object.entries(GESPERRTE_PORTALE)) {
+    if (klein.includes(teil)) return name
+  }
+  return null
+}
+
+/**
+ * Fortschrittstexte nach vergangener Zeit, passend zu den Stationen der Maschine im Video.
+ * Grobe Schätzung – n8n meldet keinen echten Zwischenstand.
+ */
 function fortschrittText(sekunden: number) {
-  if (sekunden < 8) return 'Anzeige wird gelesen …'
+  if (sekunden < 8) return 'Infos zu dir und der Stelle werden eingelesen …'
   if (sekunden < 25) return 'Anzeige wird analysiert …'
-  if (sekunden < 45) return 'Passung zu deinem Profil wird geplant …'
-  if (sekunden < 90) return 'Anschreiben wird geschrieben …'
-  return 'Feinschliff: Floskeln werden entfernt …'
+  if (sekunden < 45) return 'Stärken-Scanner: Belege werden zugeordnet …'
+  if (sekunden < 80) return 'Anschreiben wird geschrieben …'
+  return 'Floskelfilter: Floskeln werden aussortiert …'
 }
 
 export function NeueBewerbungPage() {
@@ -112,6 +136,28 @@ export function NeueBewerbungPage() {
     window.addEventListener('beforeunload', warnen)
     return () => window.removeEventListener('beforeunload', warnen)
   }, [laeuft])
+
+  // Das Drehrad „Mehr Ich“ an der Maschine ist mit der Kreativitäts-Auswahl verbunden.
+  useMaschinenRegler(kreativitaet, setKreativitaet)
+
+  // Der großen Maschine melden: Video läuft, Fortschritt steht darunter.
+  useMaschinenArbeit('neue-bewerbung', laeuft, fortschrittText(sekunden))
+
+  // Abkürzungen an der Maschine (dieselben Funktionen gibt es im Formular).
+  useMaschinenKnoepfe(
+    profilOk
+      ? {
+          trichter: {
+            titel: 'Anzeige einfügen',
+            onClick: () => {
+              setQuelle('text')
+              setTimeout(() => springeZu('stellenanzeige'), 0)
+            },
+          },
+          ausgabe: { titel: 'Anschreiben erstellen', onClick: () => void absenden(false) },
+        }
+      : { trichter: { titel: 'Erst Profil anlegen', onClick: () => navigate('/profil') } },
+  )
 
   async function pdfAusgewaehlt(event: ChangeEvent<HTMLInputElement>) {
     const datei = event.target.files?.[0]
@@ -208,7 +254,7 @@ export function NeueBewerbungPage() {
             Die KI schreibt das Anschreiben aus deinem Lebenslauf. Lege ihn einmal an, danach kannst du beliebig viele
             Bewerbungen erstellen.
           </p>
-          <Link to="/profil" className="inline-block rounded-md bg-blue-900 px-4 py-2 text-sm font-medium text-white">
+          <Link to="/profil" className="inline-block rounded-md bg-petrol px-4 py-2 text-sm font-medium text-white">
             Zum Profil
           </Link>
         </div>
@@ -225,7 +271,7 @@ export function NeueBewerbungPage() {
         </p>
       </div>
 
-      <fieldset disabled={laeuft} className="space-y-4 rounded-lg border border-gray-200 bg-white p-4">
+      <fieldset id="stellenanzeige" disabled={laeuft} className="space-y-4 rounded-lg border border-gray-200 bg-white p-4">
         <legend className="px-1 font-medium">Stellenanzeige</legend>
 
         <div className="flex gap-1 border-b border-gray-200" role="tablist">
@@ -247,7 +293,7 @@ export function NeueBewerbungPage() {
               }}
               className={[
                 '-mb-px border-b-2 px-4 py-2 text-sm font-medium',
-                quelle === wert ? 'border-blue-900 text-blue-900' : 'border-transparent text-gray-600 hover:text-gray-900',
+                quelle === wert ? 'border-petrol text-petrol' : 'border-transparent text-gray-600 hover:text-gray-900',
               ].join(' ')}
             >
               {beschriftung}
@@ -281,9 +327,27 @@ export function NeueBewerbungPage() {
           </Eingabefeld>
         )}
 
+        {quelle === 'url' && gesperrtesPortal(jobUrl) && (
+          <div className="rounded-md bg-amber-50 p-3 text-sm text-amber-900" role="status">
+            <p className="font-medium">Links von {gesperrtesPortal(jobUrl)} funktionieren hier meist nicht.</p>
+            <p className="mt-1">
+              Das Portal sperrt automatische Abrufe. Öffne die Anzeige im Browser und füge den Text ein (Strg+A, Strg+C) –
+              oder speichere sie als PDF (Strg+P → „Als PDF speichern“).
+            </p>
+            <div className="mt-2 flex gap-2">
+              <button type="button" onClick={() => setQuelle('text')} className="rounded-md bg-petrol px-3 py-1 text-white">
+                Text einfügen
+              </button>
+              <button type="button" onClick={() => setQuelle('pdf')} className="rounded-md border border-petrol px-3 py-1 text-petrol">
+                PDF hochladen
+              </button>
+            </div>
+          </div>
+        )}
+
         {quelle === 'pdf' && (
           <div className="space-y-3">
-            <label className="inline-block cursor-pointer rounded-md border border-blue-900 px-4 py-2 text-sm font-medium text-blue-900 hover:bg-blue-50">
+            <label className="inline-block cursor-pointer rounded-md border border-petrol px-4 py-2 text-sm font-medium text-petrol hover:bg-petrol-hell">
               {liestPdf ? 'PDF wird gelesen …' : 'Anzeige als PDF auswählen'}
               <input type="file" accept="application/pdf" className="sr-only" disabled={liestPdf} onChange={pdfAusgewaehlt} />
             </label>
@@ -327,13 +391,13 @@ export function NeueBewerbungPage() {
       )}
 
       {laeuft ? (
-        <div className="rounded-lg border border-blue-200 bg-blue-50 p-4" role="status" aria-live="polite">
+        <div className="rounded-lg border border-petrol-rand bg-petrol-hell p-4" role="status">
           <div className="flex items-center gap-3">
-            <span className="h-5 w-5 animate-spin rounded-full border-2 border-blue-900 border-t-transparent" />
-            <span className="font-medium text-blue-900">{fortschrittText(sekunden)}</span>
+            <span className="h-5 w-5 animate-spin rounded-full border-2 border-petrol border-t-transparent" />
+            <span className="font-medium text-petrol">{fortschrittText(sekunden)}</span>
           </div>
-          <p className="mt-2 text-sm text-blue-900/80">
-            Das dauert meist 30 bis 90 Sekunden ({sekunden} s). Bitte lass diese Seite offen.
+          <p className="mt-2 text-sm text-petrol/80">
+            Die Maschine arbeitet – das dauert meist 30 bis 90 Sekunden ({sekunden} s). Bitte lass diese Seite offen.
           </p>
         </div>
       ) : (
@@ -341,7 +405,7 @@ export function NeueBewerbungPage() {
           <button
             type="submit"
             disabled={liestPdf}
-            className="rounded-md bg-blue-900 px-5 py-2 font-medium text-white hover:bg-blue-800 disabled:opacity-50"
+            className="rounded-md bg-petrol px-5 py-2 font-medium text-white hover:bg-petrol-dunkel disabled:opacity-50"
           >
             Anschreiben erstellen
           </button>
@@ -382,7 +446,7 @@ function DuplikatHinweis({ frueher, onTrotzdem, onAbbrechen }: DuplikatProps) {
       <div className="mt-3 flex flex-wrap gap-2">
         <Link
           to={`/bewerbung/${frueher.id}`}
-          className="rounded-md bg-blue-900 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800"
+          className="rounded-md bg-petrol px-4 py-2 text-sm font-medium text-white hover:bg-petrol-dunkel"
         >
           Zur bestehenden Bewerbung
         </Link>

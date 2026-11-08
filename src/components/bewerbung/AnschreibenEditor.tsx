@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { findeFloskeln, zaehleWoerter } from '../../lib/anschreiben'
 import type { AbsatzAuftrag, AnschreibenTeile, Kreativitaet } from '../../types'
 import { Eingabefeld, eingabeKlassen } from '../Eingabefeld'
+import { useMaschinenArbeit } from '../../maschine/maschine'
 import { AbsatzBlock } from './AbsatzBlock'
 import { NeuSchreibenKasten } from './NeuSchreibenKasten'
 
@@ -61,6 +62,9 @@ export function AnschreibenEditor(props: Props) {
   const woerter = zaehleWoerter(teile.haupttext)
   const anzahlMarkiert = Object.keys(markiert).length
   const gesperrt = neuSchreibtGerade || kiArbeitet
+
+  // Während markierte Absätze überarbeitet werden, läuft die Maschine.
+  useMaschinenArbeit('absaetze', kiArbeitet, 'Markierte Absätze werden überarbeitet …')
 
   function feld(name: Exclude<keyof Entwurf, 'absaetze'>, wert: string) {
     setEntwurf((alt) => ({ ...alt, [name]: wert }))
@@ -131,7 +135,7 @@ export function AnschreibenEditor(props: Props) {
   }
 
   return (
-    <section className="space-y-4 rounded-lg border border-gray-200 bg-white p-4">
+    <section id="anschreiben" className="space-y-4 rounded-lg border border-gray-200 bg-white p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-lg font-semibold">Anschreiben</h2>
         <span className="text-sm text-gray-500">{woerter} Wörter im Haupttext</span>
@@ -170,10 +174,10 @@ export function AnschreibenEditor(props: Props) {
           </div>
 
           {anzahlMarkiert > 0 && (
-            <div className="sticky bottom-2 z-10 mt-3 flex flex-wrap items-center gap-3 rounded-md border border-blue-200 bg-white p-3 shadow-md">
+            <div className="sticky bottom-2 z-10 mt-3 flex flex-wrap items-center gap-3 rounded-md border border-petrol-rand bg-white p-3 shadow-md">
               {kiArbeitet ? (
-                <span className="flex items-center gap-2 text-sm text-blue-900" role="status">
-                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-blue-900 border-t-transparent" />
+                <span className="flex items-center gap-2 text-sm text-petrol" role="status">
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-petrol border-t-transparent" />
                   {anzahlMarkiert === 1 ? 'Absatz wird' : `${anzahlMarkiert} Absätze werden`} überarbeitet …
                 </span>
               ) : (
@@ -184,7 +188,7 @@ export function AnschreibenEditor(props: Props) {
                   <button
                     type="button"
                     onClick={markierteUmschreiben}
-                    className="rounded-md bg-blue-900 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800"
+                    className="rounded-md bg-petrol px-4 py-2 text-sm font-medium text-white hover:bg-petrol-dunkel"
                   >
                     ✨ Jetzt überarbeiten
                   </button>
@@ -225,7 +229,7 @@ export function AnschreibenEditor(props: Props) {
             type="button"
             onClick={speichern}
             disabled={!geaendert || speichert || gesperrt}
-            className="rounded-md bg-blue-900 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800 disabled:opacity-50"
+            className="rounded-md bg-petrol px-4 py-2 text-sm font-medium text-white hover:bg-petrol-dunkel disabled:opacity-50"
           >
             {speichert ? 'Wird gespeichert …' : 'Anschreiben speichern'}
           </button>
@@ -254,7 +258,9 @@ export function AnschreibenEditor(props: Props) {
         </div>
       </fieldset>
 
-      <NeuSchreibenKasten startKreativitaet={startKreativitaet} laeuft={neuSchreibtGerade} onStart={ganzNeuSchreiben} />
+      <div id="neu-schreiben">
+        <NeuSchreibenKasten startKreativitaet={startKreativitaet} laeuft={neuSchreibtGerade} onStart={ganzNeuSchreiben} />
+      </div>
     </section>
   )
 }

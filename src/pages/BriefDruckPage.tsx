@@ -52,7 +52,7 @@ export function BriefDruckPage() {
         <button
           type="button"
           onClick={() => window.print()}
-          className="rounded-md bg-blue-900 px-4 py-2 font-medium text-white hover:bg-blue-800"
+          className="rounded-md bg-petrol px-4 py-2 font-medium text-white hover:bg-petrol-dunkel"
         >
           Drucken / als PDF speichern
         </button>

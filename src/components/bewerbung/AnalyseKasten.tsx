@@ -18,7 +18,7 @@ export function AnalyseKasten({ plan }: { plan: Passungsplan | null }) {
   }
 
   return (
-    <section className="space-y-4 rounded-lg border border-gray-200 bg-white p-4 text-sm">
+    <section id="analyse" className="space-y-4 rounded-lg border border-gray-200 bg-white p-4 text-sm">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">Analyse</h2>
         {plan.passung && (

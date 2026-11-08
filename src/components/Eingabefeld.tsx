@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 
 export const eingabeKlassen =
-  'w-full rounded-md border border-gray-300 bg-white px-3 py-2 focus:border-blue-900 focus:outline-none'
+  'w-full rounded-md border border-gray-300 bg-white px-3 py-2 focus:border-petrol focus:outline-none'
 
 interface EingabefeldProps {
   label: string

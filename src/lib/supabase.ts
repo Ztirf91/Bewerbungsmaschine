@@ -61,7 +61,8 @@ export async function speichereProfil(userId: string, eingabe: ProfilEingabe) {
 // ---------- Bewerbungen ----------
 
 const TRACKER_SPALTEN =
-  'id, erstellt_am, firma, stelle, ort, bewerbungsfrist, status, beworben_am, naechster_schritt, naechster_schritt_am'
+  // passung:passungsplan->>passung holt nur dieses eine Feld aus dem JSON – nicht den ganzen Passungsplan.
+  'id, erstellt_am, firma, stelle, ort, bewerbungsfrist, status, beworben_am, naechster_schritt, naechster_schritt_am, passung:passungsplan->>passung'
 
 /**
  * Lädt alle eigenen Bewerbungen für den Tracker.

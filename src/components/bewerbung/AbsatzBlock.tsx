@@ -27,9 +27,9 @@ export function AbsatzBlock(props: Props) {
   }
 
   const rahmen = arbeitet
-    ? 'border-blue-400 bg-blue-50 animate-pulse'
+    ? 'border-petrol-mittel bg-petrol-hell animate-pulse'
     : markiert
-      ? 'border-blue-900 bg-blue-50/40'
+      ? 'border-petrol bg-petrol-hell/40'
       : vorher !== undefined
         ? 'border-green-400 bg-green-50/40'
         : 'border-transparent'
@@ -54,7 +54,7 @@ export function AbsatzBlock(props: Props) {
             aria-pressed={markiert}
             className={[
               'rounded-full border px-2 py-0.5 font-medium',
-              markiert ? 'border-blue-900 bg-blue-900 text-white' : 'border-gray-300 bg-white text-gray-700 hover:border-blue-900',
+              markiert ? 'border-petrol bg-petrol text-white' : 'border-gray-300 bg-white text-gray-700 hover:border-petrol',
             ].join(' ')}
           >
             {markiert ? '✓ zum Überarbeiten markiert' : '✨ überarbeiten'}
