@@ -1,0 +1,68 @@
+import { useState, type FormEvent } from 'react'
+import { Navigate } from 'react-router'
+import { useAuth } from '../auth/AuthContext'
+import { sendeMagicLink } from '../lib/supabase'
+
+type Zustand = 'eingabe' | 'sendet' | 'gesendet' | 'fehler'
+
+export function LoginPage() {
+  const { session, laedt } = useAuth()
+  const [email, setEmail] = useState('')
+  const [zustand, setZustand] = useState<Zustand>('eingabe')
+
+  // Wer schon eingeloggt ist (z. B. direkt nach dem Klick auf den Link), geht zum Tracker.
+  if (!laedt && session) {
+    return <Navigate to="/" replace />
+  }
+
+  async function absenden(event: FormEvent) {
+    event.preventDefault()
+    setZustand('sendet')
+    const { error } = await sendeMagicLink(email.trim())
+    setZustand(error ? 'fehler' : 'gesendet')
+  }
+
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-gray-50 px-4">
+      <div className="w-full max-w-sm rounded-lg border border-gray-200 bg-white p-6 shadow-sm">
+        <h1 className="mb-1 text-xl font-semibold text-blue-900">Bewerbungsmaschine</h1>
+        <p className="mb-6 text-sm text-gray-600">
+          Melde dich mit deiner E-Mail-Adresse an. Du bekommst einen Link zum Einloggen.
+        </p>
+
+        {zustand === 'gesendet' ? (
+          <p className="rounded-md bg-green-50 p-3 text-sm text-green-800">
+            Link verschickt. Schau in dein Postfach und klicke auf den Link.
+          </p>
+        ) : (
+          <form onSubmit={absenden} className="space-y-4">
+            <label className="block">
+              <span className="mb-1 block text-sm font-medium">E-Mail-Adresse</span>
+              <input
+                type="email"
+                required
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="w-full rounded-md border border-gray-300 px-3 py-2 focus:border-blue-900 focus:outline-none"
+              />
+            </label>
+            <button
+              type="submit"
+              disabled={zustand === 'sendet'}
+              className="w-full rounded-md bg-blue-900 px-4 py-2 font-medium text-white hover:bg-blue-800 disabled:opacity-50"
+            >
+              {zustand === 'sendet' ? 'Wird gesendet …' : 'Login-Link anfordern'}
+            </button>
+            {zustand === 'fehler' && (
+              <p className="text-sm text-red-700">
+                Der Link konnte nicht verschickt werden. Bitte prüfe die Adresse oder versuche es in einer
+                Minute noch einmal.
+              </p>
+            )}
+          </form>
+        )}
+      </div>
+    </div>
+  )
+}
