@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import type { Profil, ProfilEingabe } from '../types'
 
 // Vite stellt nur Variablen mit dem Präfix VITE_ im Browser bereit.
 // Alles, was hier steht, ist für jeden Besucher sichtbar – deshalb nur der Anon Key.
@@ -27,4 +28,32 @@ export async function sendeMagicLink(email: string) {
 
 export async function abmelden() {
   await supabase.auth.signOut()
+}
+
+// ---------- Profil ----------
+
+/** Lädt das eigene Profil. Gibt null zurück, wenn noch keins gespeichert wurde. */
+export async function ladeProfil(userId: string) {
+  const { data, error } = await supabase
+    .from('profile')
+    .select('*')
+    .eq('user_id', userId)
+    .maybeSingle() // maybeSingle: 0 Zeilen sind kein Fehler, sondern null
+  return { profil: data as Profil | null, error }
+}
+
+/**
+ * Speichert das Profil. "upsert" = anlegen, falls es noch keins gibt, sonst ändern.
+ * Dafür braucht es die INSERT- und die UPDATE-Policy auf `profile`.
+ */
+export async function speichereProfil(userId: string, eingabe: ProfilEingabe) {
+  const { data, error } = await supabase
+    .from('profile')
+    .upsert(
+      { ...eingabe, user_id: userId, aktualisiert_am: new Date().toISOString() },
+      { onConflict: 'user_id' },
+    )
+    .select()
+    .single()
+  return { profil: data as Profil | null, error }
 }
