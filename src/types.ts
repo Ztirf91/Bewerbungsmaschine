@@ -79,3 +79,47 @@ export interface VerlaufEintrag {
   status_alt: BewerbungStatus | null
   status_neu: BewerbungStatus
 }
+
+// ---------- n8n-Schnittstelle (CLAUDE.md Abschnitt 5) ----------
+
+/** Die fünf Kreativitätsstufen fürs Anschreiben. */
+export type Kreativitaet = 1 | 2 | 3 | 4 | 5
+
+export interface ErstellenAnfrage {
+  job_text?: string
+  job_url?: string
+  hinweise?: string
+  kreativitaet: Kreativitaet
+  trotz_duplikat: boolean
+}
+
+export interface AnschreibenTeile {
+  betreff: string
+  anrede: string
+  haupttext: string
+  schlusssatz: string
+  grussformel: string
+  absender_name: string
+}
+
+/** Antwort 200 */
+export interface ErstellenErfolg {
+  status: 'ok'
+  bewerbung_id: string
+  eckdaten?: Record<string, unknown>
+  passung?: { profiltyp: string; passung: string; kernbotschaft: string; luecken: string[] }
+  anschreiben: AnschreibenTeile
+  qualitaet: { woerter: number; floskeln: string[] }
+}
+
+/** Antwort 409 */
+export interface FruehereBewerbung {
+  id: string
+  firma: string
+  stelle: string
+  erstellt_am: string
+  status: string
+}
+
+/** Fehlercodes, die n8n bei 400 zurückgibt */
+export type N8nFehlerCode = 'keine_anzeige' | 'kein_profil' | 'zu_wenig_angaben' | 'url_nicht_lesbar'
