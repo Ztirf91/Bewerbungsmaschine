@@ -3,7 +3,7 @@ import { Navigate } from 'react-router'
 import { useAuth } from '../auth/AuthContext'
 import { sendeMagicLink } from '../lib/supabase'
 
-type Zustand = 'eingabe' | 'sendet' | 'gesendet' | 'fehler'
+type Zustand = 'eingabe' | 'sendet' | 'gesendet' | 'fehler' | 'zu_viele'
 
 export function LoginPage() {
   const { session, laedt } = useAuth()
@@ -19,7 +19,10 @@ export function LoginPage() {
     event.preventDefault()
     setZustand('sendet')
     const { error } = await sendeMagicLink(email.trim())
-    setZustand(error ? 'fehler' : 'gesendet')
+    if (!error) setZustand('gesendet')
+    // 429: Supabase verschickt mit dem eingebauten Mailversand nur wenige Mails pro Stunde.
+    else if (error.status === 429) setZustand('zu_viele')
+    else setZustand('fehler')
   }
 
   return (
@@ -58,6 +61,12 @@ export function LoginPage() {
               <p className="text-sm text-red-700">
                 Der Link konnte nicht verschickt werden. Bitte prüfe die Adresse oder versuche es in einer
                 Minute noch einmal.
+              </p>
+            )}
+            {zustand === 'zu_viele' && (
+              <p className="text-sm text-red-700">
+                Es wurden gerade zu viele Login-Links verschickt. Bitte versuche es in etwa einer Stunde noch einmal.
+                Ein Link, den du schon bekommen hast, funktioniert vielleicht noch.
               </p>
             )}
           </form>

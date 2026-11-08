@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
-import type { Profil, ProfilEingabe } from '../types'
+import type { BewerbungKurz, BewerbungStatus, Profil, ProfilEingabe } from '../types'
 
 // Vite stellt nur Variablen mit dem Präfix VITE_ im Browser bereit.
 // Alles, was hier steht, ist für jeden Besucher sichtbar – deshalb nur der Anon Key.
@@ -56,4 +56,35 @@ export async function speichereProfil(userId: string, eingabe: ProfilEingabe) {
     .select()
     .single()
   return { profil: data as Profil | null, error }
+}
+
+// ---------- Bewerbungen ----------
+
+const TRACKER_SPALTEN =
+  'id, erstellt_am, firma, stelle, ort, bewerbungsfrist, status, beworben_am, naechster_schritt, naechster_schritt_am'
+
+/**
+ * Lädt alle eigenen Bewerbungen für den Tracker.
+ * Wir filtern nicht nach user_id: Das erledigt RLS in der Datenbank – fremde Zeilen kommen gar nicht erst an.
+ */
+export async function ladeBewerbungen() {
+  const { data, error } = await supabase
+    .from('bewerbungen')
+    .select(TRACKER_SPALTEN)
+    .order('erstellt_am', { ascending: false })
+  return { bewerbungen: (data ?? []) as BewerbungKurz[], error }
+}
+
+/**
+ * Ändert den Status. Die Antwort enthält die Zeile, wie sie nach den Triggern aussieht –
+ * also z. B. mit dem automatisch gesetzten beworben_am.
+ */
+export async function aendereStatus(id: string, status: BewerbungStatus) {
+  const { data, error } = await supabase
+    .from('bewerbungen')
+    .update({ status })
+    .eq('id', id)
+    .select(TRACKER_SPALTEN)
+    .single()
+  return { bewerbung: data as BewerbungKurz | null, error }
 }
