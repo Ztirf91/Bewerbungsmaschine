@@ -1,10 +1,19 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { STUFEN } from '../lib/kreativitaet'
 import type { Kreativitaet } from '../types'
+import { BILD_BREITE, BILD_HOEHE } from './MaschinenBild'
 import type { Regler } from './maschine'
 
-/** Winkel der fünf Raststriche am gemalten Regler (0° = oben, im Uhrzeigersinn positiv), am Standbild gemessen. */
-const WINKEL: Record<Kreativitaet, number> = { 1: -67, 2: -34, 3: 0, 4: 34, 5: 67 }
+/**
+ * Winkel der fünf Stufen (0° = oben, im Uhrzeigersinn positiv). Die gemalte Skala reicht von etwa -72° (petrol)
+ * bis +72° (orange); die Stufen liegen gleichmäßig darin.
+ */
+const WINKEL: Record<Kreativitaet, number> = { 1: -64, 2: -32, 3: 0, 4: 32, 5: 64 }
+
+/** Lage des gemalten Knopfs im Bild (1536 × 1024 px): Mittelpunkt und äußerer Radius des orangen Rings. */
+const MITTE_X = 757.5
+const MITTE_Y = 638.5
+const RING_RADIUS = 93
 
 /** Nächste Raste zu einem beliebigen Winkel. */
 function stufeZuWinkel(winkel: number): Kreativitaet {
@@ -21,7 +30,7 @@ interface Props {
 }
 
 /**
- * Der „Mehr Ich“-Regler: liegt genau über dem gemalten Drehknopf und wird mit der Maus im Kreis gedreht.
+ * Der „Mehr Ich“-Regler: liegt genau über dem gemalten Drehknopf und wird mit der Maus (oder dem Finger) im Kreis gedreht.
  * Für Tastatur und Screenreader ist er ein Schieberegler (role="slider"): Pfeiltasten ändern die Stufe.
  */
 export function DrehRegler({ regler, gesperrt }: Props) {
@@ -92,27 +101,18 @@ export function DrehRegler({ regler, gesperrt }: Props) {
       className={`group absolute aspect-square -translate-x-1/2 -translate-y-1/2 touch-none rounded-full select-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-orange ${
         gesperrt ? 'cursor-not-allowed' : 'cursor-grab active:cursor-grabbing'
       }`}
-      style={{ left: '47.38%', top: '63.54%', width: '7.6%' }}
+      style={{ left: `${(MITTE_X / BILD_BREITE) * 100}%`, top: `${(MITTE_Y / BILD_HOEHE) * 100}%`, width: `${((2 * RING_RADIUS) / BILD_BREITE) * 100}%` }}
     >
-      {/* Eigener Knopf über dem gemalten – so dreht sich der Zeiger wirklich mit. */}
-      <svg viewBox="-50 -50 100 100" className="h-full w-full drop-shadow-[0_2px_4px_rgb(0_0_0/0.6)]" aria-hidden="true">
-        <defs>
-          <radialGradient id="drehknopf" cx="40%" cy="35%" r="70%">
-            <stop offset="0%" stopColor="#3a3d3f" />
-            <stop offset="70%" stopColor="#111415" />
-            <stop offset="100%" stopColor="#050606" />
-          </radialGradient>
-        </defs>
-        <circle r="47" fill="url(#drehknopf)" stroke="#5a4a3a" strokeWidth="2" />
-        <circle r="34" fill="none" stroke="#2c3032" strokeWidth="1.5" />
-        <g transform={`rotate(${winkel})`} style={{ transition: ziehWinkel === null ? 'transform 150ms ease-out' : 'none' }}>
-          <line x1="0" y1="-8" x2="0" y2="-38" stroke="#e8792b" strokeWidth="6" strokeLinecap="round" />
+      {/* Nur der Zeiger ist eigen gezeichnet (im Bild wurde der gemalte entfernt) – Metall und Licht bleiben stehen. */}
+      <svg viewBox={`${-RING_RADIUS} ${-RING_RADIUS} ${2 * RING_RADIUS} ${2 * RING_RADIUS}`} className="h-full w-full" aria-hidden="true">
+        <g transform={`rotate(${winkel})`} style={{ transition: ziehWinkel === null ? 'transform 180ms ease-out' : 'none' }}>
+          <line x1="0" y1="-40" x2="0" y2="-64" stroke="#06392e" strokeWidth="6.5" strokeLinecap="round" />
+          <line x1="-1.2" y1="-41" x2="-1.2" y2="-63" stroke="#ffffff" strokeOpacity="0.25" strokeWidth="1.2" strokeLinecap="round" />
         </g>
-        <circle r="4" fill="#2c3032" />
       </svg>
 
       {/* Anzeige der Stufe beim Überfahren/Drehen */}
-      <span className="pointer-events-none absolute top-full left-1/2 mt-1 -translate-x-1/2 rounded bg-black/80 px-2 py-0.5 text-xs whitespace-nowrap text-creme opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100">
+      <span className="pointer-events-none absolute top-full left-1/2 mt-1 -translate-x-1/2 rounded bg-tinte/85 px-2 py-0.5 text-xs whitespace-nowrap text-white opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100">
         {regler.wert} · {name}
       </span>
     </div>
