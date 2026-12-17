@@ -1,44 +1,70 @@
 import { useEffect, useState } from 'react'
-import { useParams } from 'react-router'
+import { useParams, useSearchParams } from 'react-router'
 import { useAuth } from '../auth/AuthContext'
 import { baueBrief, dateiname, type Brief } from '../lib/brief'
-import { ladeBewerbung, ladeProfil } from '../lib/supabase'
+import { ladeBewerbung, ladeProfil, ladeUnterschrift } from '../lib/supabase'
+import { leseUnterschrift, unterschriftGroesse } from '../lib/unterschrift'
+
+interface Unterschrift {
+  url: string
+  breiteCm: number
+  hoeheCm: number
+}
 
 /**
  * Druckansicht des Anschreibens (A4). Öffnet sich in einem neuen Tab und startet den Druckdialog –
  * dort „Als PDF speichern“ wählen. Das Layout steht in index.css unter „Brief“.
+ * Mit `?unterschrift=0` wird die hinterlegte Unterschrift weggelassen.
  */
 export function BriefDruckPage() {
   const { id } = useParams()
+  const [suche] = useSearchParams()
+  const mitUnterschrift = suche.get('unterschrift') !== '0'
   const { session } = useAuth()
   const userId = session?.user.id
   const [brief, setBrief] = useState<Brief | null>(null)
+  const [unterschrift, setUnterschrift] = useState<Unterschrift | null>(null)
+  /** Erst drucken, wenn auch das Unterschrift-Bild geladen ist – sonst fehlt es im PDF. */
+  const [bildGeladen, setBildGeladen] = useState(false)
   const [fehler, setFehler] = useState(false)
 
   useEffect(() => {
     if (!id || !userId) return
     let abgebrochen = false
-    Promise.all([ladeBewerbung(id), ladeProfil(userId)]).then(([b, p]) => {
+    let bildUrl: string | null = null
+    Promise.all([
+      ladeBewerbung(id),
+      ladeProfil(userId),
+      mitUnterschrift ? ladeUnterschrift(userId) : Promise.resolve({ bild: null }),
+    ]).then(async ([b, p, u]) => {
       if (abgebrochen) return
       if (!b.bewerbung) {
         setFehler(true)
         return
       }
+      if (u.bild) {
+        const { breite, hoehe } = await leseUnterschrift(u.bild)
+        bildUrl = URL.createObjectURL(u.bild)
+        setUnterschrift({ url: bildUrl, ...unterschriftGroesse(breite, hoehe) })
+      } else {
+        setBildGeladen(true)
+      }
       setBrief(baueBrief(b.bewerbung, p.profil))
       // Der Titel wird beim „Als PDF speichern“ als Dateiname vorgeschlagen.
-      document.title = dateiname(b.bewerbung.firma, 'pdf').replace(/\.pdf$/, '')
+      document.title = dateiname('anschreiben', b.bewerbung.firma, 'pdf').replace(/\.pdf$/, '')
     })
     return () => {
       abgebrochen = true
+      if (bildUrl) URL.revokeObjectURL(bildUrl)
     }
-  }, [id, userId])
+  }, [id, userId, mitUnterschrift])
 
-  // Druckdialog automatisch öffnen, sobald der Brief dargestellt ist (kurz warten, bis die Schrift geladen ist).
+  // Druckdialog automatisch öffnen, sobald alles dargestellt ist (kurz warten, bis die Schrift geladen ist).
   useEffect(() => {
-    if (!brief) return
+    if (!brief || !bildGeladen) return
     const timer = setTimeout(() => window.print(), 400)
     return () => clearTimeout(timer)
-  }, [brief])
+  }, [brief, bildGeladen])
 
   if (fehler) return <p className="p-8">Die Bewerbung wurde nicht gefunden.</p>
   if (!brief) return <p className="p-8 text-gray-600">Brief wird vorbereitet …</p>
@@ -67,7 +93,17 @@ export function BriefDruckPage() {
         ))}
         <p>{brief.schlusssatz}</p>
         <p className="brief-gruss">{brief.grussformel}</p>
-        <p className="brief-name">{brief.name}</p>
+        {unterschrift && (
+          <img
+            src={unterschrift.url}
+            alt="Unterschrift"
+            className="brief-unterschrift"
+            style={{ width: `${unterschrift.breiteCm}cm`, height: `${unterschrift.hoeheCm}cm` }}
+            onLoad={() => setBildGeladen(true)}
+            onError={() => setBildGeladen(true)}
+          />
+        )}
+        <p className={unterschrift ? 'brief-name brief-name-mit-unterschrift' : 'brief-name'}>{brief.name}</p>
 
         <footer className="brief-fuss">
           <p className="brief-fuss-name">{brief.fussName}</p>

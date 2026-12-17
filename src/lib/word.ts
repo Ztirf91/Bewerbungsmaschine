@@ -2,6 +2,7 @@
 // `docx` wird erst beim Klick geladen (dynamischer Import) – die Bibliothek ist groß und sonst bei jedem Seitenaufruf dabei.
 
 import type { Brief } from './brief'
+import { unterschriftGroesse, type UnterschriftBild } from './unterschrift'
 
 // Maße in Word-Einheiten: 1 cm ≈ 567 „twips“; Schriftgröße in halben Punkten (22 = 11 pt).
 const CM = 567
@@ -11,8 +12,29 @@ const BLAU = '1F3864'
 const ZEILE = 276 // Zeilenabstand 1,15 (240 = einfach)
 const ABSTAND_NACH = 200 // ≈ eine Leerzeile zwischen Absätzen
 
-export async function erzeugeWord(brief: Brief): Promise<Blob> {
-  const { AlignmentType, Document, Footer, Packer, Paragraph, TextRun } = await import('docx')
+export async function erzeugeWord(brief: Brief, unterschrift: UnterschriftBild | null = null): Promise<Blob> {
+  const { AlignmentType, Document, Footer, ImageRun, Packer, Paragraph, TextRun } = await import('docx')
+
+  // Ohne Unterschrift: Leerraum zum Unterschreiben von Hand. Mit: das Bild in einer eigenen Zeile.
+  const PX_JE_CM = 96 / 2.54 // docx rechnet Bildgrößen in Pixeln bei 96 dpi
+  const unterschriftZeilen = unterschrift
+    ? (() => {
+        const { breiteCm, hoeheCm } = unterschriftGroesse(unterschrift.breite, unterschrift.hoehe)
+        return [
+          new Paragraph({
+            spacing: { before: 0.15 * CM, after: 0 },
+            children: [
+              new ImageRun({
+                type: 'png',
+                data: unterschrift.daten,
+                transformation: { width: Math.round(breiteCm * PX_JE_CM), height: Math.round(hoeheCm * PX_JE_CM) },
+                altText: { name: 'Unterschrift', description: `Unterschrift von ${brief.name}`, title: 'Unterschrift' },
+              }),
+            ],
+          }),
+        ]
+      })()
+    : []
 
   const absatz = (text: string, extra: { fett?: boolean; vor?: number; nach?: number; rechts?: boolean } = {}) =>
     new Paragraph({
@@ -55,8 +77,9 @@ export async function erzeugeWord(brief: Brief): Promise<Blob> {
           ...brief.absaetze.map((a) => absatz(a)),
           absatz(brief.schlusssatz),
           absatz(brief.grussformel, { nach: 0 }),
-          // Platz für die Unterschrift
-          absatz(brief.name, { vor: 1.6 * CM, nach: 0 }),
+          ...unterschriftZeilen,
+          // Mit Bild direkt darunter, sonst Platz für die Unterschrift von Hand
+          absatz(brief.name, { vor: unterschrift ? 0.1 * CM : 1.6 * CM, nach: 0 }),
         ],
       },
     ],

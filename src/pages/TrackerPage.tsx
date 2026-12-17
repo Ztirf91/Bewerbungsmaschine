@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link } from 'react-router'
+import { LadeFehler, Ladehinweis } from '../components/Ladehinweis'
 import { PassungsKennzeichen } from '../components/Passung'
 import { StatusAuswahl } from '../components/StatusAuswahl'
 import { formatiereDatum, istUeberfaellig } from '../lib/datum'
 import { aendereStatus, ladeBewerbungen } from '../lib/supabase'
-import { useMaschinenKnoepfe } from '../maschine/maschine'
 import { STATUS_WERTE, type BewerbungKurz, type BewerbungStatus } from '../types'
 
 type Filter = BewerbungStatus | 'Alle'
@@ -25,19 +25,18 @@ function sortiere(a: BewerbungKurz, b: BewerbungKurz): number {
 export function TrackerPage() {
   const [bewerbungen, setBewerbungen] = useState<BewerbungKurz[]>([])
   const [laedt, setLaedt] = useState(true)
+  /** Liste kam gar nicht erst an – dann zeigen wir keinen „leeren“ Tracker, sondern den Fehler. */
+  const [ladeFehler, setLadeFehler] = useState(false)
+  /** Fehler bei einer Aktion (Status ändern) – die Liste bleibt sichtbar. */
   const [fehler, setFehler] = useState<string | null>(null)
   const [filter, setFilter] = useState<Filter>('Alle')
   const [speichertId, setSpeichertId] = useState<string | null>(null)
-  const navigate = useNavigate()
-
-  // Abkürzung an der Maschine: Oben in den Trichter kommt eine neue Anzeige.
-  useMaschinenKnoepfe({ trichter: { titel: 'Neue Bewerbung', onClick: () => navigate('/neu') } })
 
   useEffect(() => {
     let abgebrochen = false
     ladeBewerbungen().then(({ bewerbungen, error }) => {
       if (abgebrochen) return
-      if (error) setFehler('Die Bewerbungen konnten nicht geladen werden. Bitte lade die Seite neu.')
+      if (error) setLadeFehler(true)
       else setBewerbungen(bewerbungen)
       setLaedt(false)
     })
@@ -64,14 +63,24 @@ export function TrackerPage() {
     const { bewerbung, error } = await aendereStatus(id, status)
     setSpeichertId(null)
     if (error || !bewerbung) {
-      setFehler('Der Status konnte nicht gespeichert werden. Bitte versuche es noch einmal.')
+      setFehler(
+        'Der Status konnte nicht gespeichert werden. Vermutlich war die Internetverbindung kurz weg oder die Anmeldung ist abgelaufen. Bitte noch einmal versuchen, sonst die Seite neu laden.',
+      )
       return
     }
     // Zeile durch die Antwort der Datenbank ersetzen – so erscheint auch das vom Trigger gesetzte beworben_am.
     setBewerbungen((liste) => liste.map((b) => (b.id === id ? bewerbung : b)))
   }
 
-  if (laedt) return <p className="text-gray-600">Bewerbungen werden geladen …</p>
+  if (laedt) return <Ladehinweis text="Bewerbungen werden geladen …" />
+  if (ladeFehler) {
+    return (
+      <LadeFehler
+        titel="Die Bewerbungen konnten nicht geladen werden."
+        text="Vermutlich ist die Internetverbindung unterbrochen oder die Datenbank kurz nicht erreichbar. Deine Daten sind nicht verloren."
+      />
+    )
+  }
 
   return (
     <section>
@@ -114,7 +123,8 @@ function LeererZustand() {
     <div className="rounded-lg border border-dashed border-gray-300 bg-white p-8 text-center">
       <p className="mb-2 font-medium">Noch keine Bewerbungen</p>
       <p className="text-sm text-gray-600">
-        Lege unter <Link to="/neu" className="text-petrol underline">Neue Bewerbung</Link> deinen ersten Entwurf an.
+        Hinterlege zuerst deinen <Link to="/lebenslauf" className="text-petrol underline">Lebenslauf</Link>. Danach
+        legst du unter <Link to="/neu" className="text-petrol underline">Neue Bewerbung</Link> deinen ersten Entwurf an.
       </p>
     </div>
   )

@@ -3,10 +3,12 @@ import { Link, useNavigate } from 'react-router'
 import { useAuth } from '../auth/AuthContext'
 import { Eingabefeld, eingabeKlassen } from '../components/Eingabefeld'
 import { KreativitaetAuswahl } from '../components/KreativitaetAuswahl'
+import { LadeFehler, Ladehinweis } from '../components/Ladehinweis'
 import { erstelleBewerbung } from '../lib/api'
 import { formatiereDatum } from '../lib/datum'
 import { lesePdfText } from '../lib/pdf'
-import { springeZu, useMaschinenArbeit, useMaschinenKnoepfe, useMaschinenRegler } from '../maschine/maschine'
+import { useMaschinenArbeit, useMaschinenRegler } from '../maschine/maschine'
+import { starteMaschinenTon, stoppeMaschinenTon } from '../maschine/maschinenTon'
 import { abmelden, ladeProfil } from '../lib/supabase'
 import type { FruehereBewerbung, Kreativitaet } from '../types'
 
@@ -32,16 +34,16 @@ function meldungFuerCode(code: string, meldungVonN8n: string): Meldung {
       }
     case 'kein_profil':
       return {
-        titel: 'Es gibt noch kein Profil.',
+        titel: 'Es gibt noch keinen Lebenslauf.',
         ursache: 'Ohne Lebenslauf weiß die KI nicht, was sie über dich schreiben soll.',
-        tipp: 'Lege zuerst dein Profil an.',
+        tipp: 'Lege zuerst deinen Lebenslauf an.',
         linkZumProfil: true,
       }
     case 'zu_wenig_angaben':
       return {
-        titel: 'Im Profil steht zu wenig über dich.',
+        titel: 'Im Lebenslauf steht zu wenig über dich.',
         ursache: 'Lebenslauf und Ergänzungen sind zusammen sehr kurz. Bei eingescannten PDFs wird oft kein Text erkannt.',
-        tipp: 'Ergänze auf der Profilseite deinen Lebenslauf oder die Ergänzungen.',
+        tipp: 'Ergänze auf der Seite Lebenslauf den Text oder die Ergänzungen.',
         linkZumProfil: true,
       }
     case 'keine_anzeige':
@@ -93,6 +95,7 @@ export function NeueBewerbungPage() {
   const navigate = useNavigate()
 
   const [profilOk, setProfilOk] = useState<boolean | null>(null) // null = wird geprüft
+  const [profilLadeFehler, setProfilLadeFehler] = useState(false)
   const [quelle, setQuelle] = useState<Quelle>('text')
   const [jobText, setJobText] = useState('')
   const [jobUrl, setJobUrl] = useState('')
@@ -112,8 +115,12 @@ export function NeueBewerbungPage() {
   useEffect(() => {
     if (!userId) return
     let abgebrochen = false
-    ladeProfil(userId).then(({ profil }) => {
+    ladeProfil(userId).then(({ profil, error }) => {
       if (abgebrochen) return
+      if (error) {
+        setProfilLadeFehler(true)
+        return
+      }
       const laenge = (profil?.cv_text ?? '').trim().length + (profil?.zusatz ?? '').trim().length
       setProfilOk(laenge >= 60)
     })
@@ -141,23 +148,14 @@ export function NeueBewerbungPage() {
   useMaschinenRegler(kreativitaet, setKreativitaet)
 
   // Der großen Maschine melden: Video läuft, Fortschritt steht darunter.
-  useMaschinenArbeit('neue-bewerbung', laeuft, fortschrittText(sekunden))
+  const statusText = fortschrittText(sekunden)
+  useMaschinenArbeit('neue-bewerbung', laeuft, statusText)
+  useEffect(() => {
+    if (laeuft) return () => stoppeMaschinenTon()
+    stoppeMaschinenTon()
+  }, [laeuft])
 
   // Abkürzungen an der Maschine (dieselben Funktionen gibt es im Formular).
-  useMaschinenKnoepfe(
-    profilOk
-      ? {
-          trichter: {
-            titel: 'Anzeige einfügen',
-            onClick: () => {
-              setQuelle('text')
-              setTimeout(() => springeZu('stellenanzeige'), 0)
-            },
-          },
-          ausgabe: { titel: 'Anschreiben erstellen', onClick: () => void absenden(false) },
-        }
-      : { trichter: { titel: 'Erst Profil anlegen', onClick: () => navigate('/profil') } },
-  )
 
   async function pdfAusgewaehlt(event: ChangeEvent<HTMLInputElement>) {
     const datei = event.target.files?.[0]
@@ -201,6 +199,7 @@ export function NeueBewerbungPage() {
     }
 
     sendetGerade.current = true
+    starteMaschinenTon()
     setSekunden(0)
     setLaeuft(true)
     setMeldung(null)
@@ -242,20 +241,28 @@ export function NeueBewerbungPage() {
     void absenden(false)
   }
 
-  if (profilOk === null) return <p className="text-gray-600">Wird geladen …</p>
+  if (profilLadeFehler) {
+    return (
+      <LadeFehler
+        titel="Dein Profil konnte nicht geprüft werden."
+        text="Vermutlich ist die Internetverbindung unterbrochen oder die Datenbank kurz nicht erreichbar. Ohne Profil kann die KI kein Anschreiben schreiben."
+      />
+    )
+  }
+  if (profilOk === null) return <Ladehinweis text="Profil wird geprüft …" />
 
   if (!profilOk) {
     return (
       <section className="max-w-xl">
         <h1 className="mb-2 text-2xl font-semibold">Neue Bewerbung</h1>
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-amber-900">
-          <p className="mb-2 font-medium">Zuerst brauchst du ein Profil mit Lebenslauf.</p>
+          <p className="mb-2 font-medium">Zuerst brauchst du einen Lebenslauf.</p>
           <p className="mb-3 text-sm">
             Die KI schreibt das Anschreiben aus deinem Lebenslauf. Lege ihn einmal an, danach kannst du beliebig viele
             Bewerbungen erstellen.
           </p>
-          <Link to="/profil" className="inline-block rounded-md bg-petrol px-4 py-2 text-sm font-medium text-white">
-            Zum Profil
+          <Link to="/lebenslauf" className="inline-block rounded-md bg-petrol px-4 py-2 text-sm font-medium text-white">
+            Zum Lebenslauf
           </Link>
         </div>
       </section>
@@ -394,7 +401,7 @@ export function NeueBewerbungPage() {
         <div className="rounded-lg border border-petrol-rand bg-petrol-hell p-4" role="status">
           <div className="flex items-center gap-3">
             <span className="h-5 w-5 animate-spin rounded-full border-2 border-petrol border-t-transparent" />
-            <span className="font-medium text-petrol">{fortschrittText(sekunden)}</span>
+            <span className="font-medium text-petrol">{statusText}</span>
           </div>
           <p className="mt-2 text-sm text-petrol/80">
             Die Maschine arbeitet – das dauert meist 30 bis 90 Sekunden ({sekunden} s). Bitte lass diese Seite offen.
@@ -422,8 +429,8 @@ function MeldungAnzeige({ meldung }: { meldung: Meldung }) {
       {meldung.ursache && <p className="mt-1">Vermutliche Ursache: {meldung.ursache}</p>}
       {meldung.tipp && <p className="mt-1">Was du tun kannst: {meldung.tipp}</p>}
       {meldung.linkZumProfil && (
-        <Link to="/profil" className="mt-2 inline-block font-medium underline">
-          Zum Profil
+        <Link to="/lebenslauf" className="mt-2 inline-block font-medium underline">
+          Zum Lebenslauf
         </Link>
       )}
     </div>

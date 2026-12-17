@@ -1,5 +1,16 @@
 import { createClient } from '@supabase/supabase-js'
-import type { Bewerbung, BewerbungAenderung, BewerbungKurz, BewerbungStatus, Profil, ProfilEingabe, VerlaufEintrag } from '../types'
+import type {
+  Bewerbung,
+  BewerbungAenderung,
+  BewerbungKurz,
+  BewerbungStatus,
+  GespraechKurz,
+  Rueckmeldung,
+  LebenslaufDokument,
+  Profil,
+  ProfilEingabe,
+  VerlaufEintrag,
+} from '../types'
 
 // Vite stellt nur Variablen mit dem Präfix VITE_ im Browser bereit.
 // Alles, was hier steht, ist für jeden Besucher sichtbar – deshalb nur der Anon Key.
@@ -58,6 +69,34 @@ export async function speichereProfil(userId: string, eingabe: ProfilEingabe) {
   return { profil: data as Profil | null, error }
 }
 
+// ---------- Unterschrift (Supabase Storage) ----------
+// Privater Bucket „unterschriften“, je Person ein Ordner mit der user_id (siehe supabase/migrations/20261109_unterschrift.sql).
+// Storage hat eigene Zeilen-Rechte: Fremde Ordner sind weder lesbar noch beschreibbar.
+
+const UNTERSCHRIFT_BUCKET = 'unterschriften'
+const unterschriftPfad = (userId: string) => `${userId}/unterschrift.png`
+
+/** Lädt die eigene Unterschrift als Bild. `bild` ist null, wenn noch keine hinterlegt ist. */
+export async function ladeUnterschrift(userId: string) {
+  const { data, error } = await supabase.storage.from(UNTERSCHRIFT_BUCKET).download(unterschriftPfad(userId))
+  // „nicht gefunden“ ist kein Fehler, sondern heißt: noch keine Unterschrift hinterlegt.
+  if (error && /not.?found/i.test(error.message)) return { bild: null, error: null }
+  return { bild: data, error }
+}
+
+/** Speichert (oder ersetzt) die eigene Unterschrift. */
+export async function speichereUnterschrift(userId: string, bild: Blob) {
+  const { error } = await supabase.storage
+    .from(UNTERSCHRIFT_BUCKET)
+    .upload(unterschriftPfad(userId), bild, { upsert: true, contentType: 'image/png', cacheControl: '0' })
+  return { error }
+}
+
+export async function loescheUnterschrift(userId: string) {
+  const { error } = await supabase.storage.from(UNTERSCHRIFT_BUCKET).remove([unterschriftPfad(userId)])
+  return { error }
+}
+
 // ---------- Bewerbungen ----------
 
 const TRACKER_SPALTEN =
@@ -88,6 +127,36 @@ export async function aendereStatus(id: string, status: BewerbungStatus) {
     .select(TRACKER_SPALTEN)
     .single()
   return { bewerbung: data as BewerbungKurz | null, error }
+}
+
+/** Status, Termin und Notizen für den Kreislauf im Karrierecoach. Ohne Anzeigentext und Anschreiben. */
+export async function ladeRueckmeldungen() {
+  const { data, error } = await supabase
+    .from('bewerbungen')
+    .select('id, firma, stelle, status, interview_termin, notizen, naechster_schritt, aktualisiert_am')
+    .order('aktualisiert_am', { ascending: false })
+  return { rueckmeldungen: (data ?? []) as Rueckmeldung[], error }
+}
+
+/** Bewerbungen für die Gesprächsvorbereitung: Analyse und Termin, ohne den Anzeigentext. */
+export async function ladeGespraeche() {
+  const { data, error } = await supabase
+    .from('bewerbungen')
+    .select('id, firma, stelle, status, interview_termin, passungsplan, job_url, job_text, anschreiben, eckdaten')
+    .order('erstellt_am', { ascending: false })
+  return { gespraeche: (data ?? []) as GespraechKurz[], error }
+}
+
+/** Legt den Anzeigentext nachträglich ab, wenn er beim Erstellen fehlte. */
+export async function speichereStellenanzeige(id: string, jobText: string) {
+  const { error } = await supabase.from('bewerbungen').update({ job_text: jobText }).eq('id', id)
+  return { error }
+}
+
+/** Speichert die Fassung für diese Stelle. Nur der Profiltext oben ist angepasst. */
+export async function speichereBewerbungsLebenslauf(id: string, dokument: LebenslaufDokument) {
+  const { error } = await supabase.from('bewerbungen').update({ lebenslauf_json: dokument }).eq('id', id)
+  return { error }
 }
 
 /** Lädt eine Bewerbung mit allen Spalten. null, wenn es sie nicht gibt oder sie jemand anderem gehört (RLS). */

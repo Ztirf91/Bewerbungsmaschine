@@ -41,14 +41,27 @@ export function baueBrief(bewerbung: Bewerbung, profil: Profil | null): Brief {
   }
 }
 
-/** „anschreiben_Asclepion_Laser_Technologies.docx“ – ohne Umlaute und Sonderzeichen, damit jedes System den Namen verträgt. */
-export function dateiname(firma: string, endung: 'docx' | 'pdf'): string {
-  const sauber = (s: string) =>
-    s
-      .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue')
-      .replace(/Ä/g, 'Ae').replace(/Ö/g, 'Oe').replace(/Ü/g, 'Ue').replace(/ß/g, 'ss')
-      .replace(/[^A-Za-z0-9]+/g, '_')
-      .replace(/^_+|_+$/g, '')
-      .slice(0, 40)
-  return `anschreiben_${sauber(firma) || 'Firma'}.${endung}`
+function dateiStamm(text: string): string {
+  return text
+    .replace(/ä/g, 'ae')
+    .replace(/ö/g, 'oe')
+    .replace(/ü/g, 'ue')
+    .replace(/Ä/g, 'Ae')
+    .replace(/Ö/g, 'Oe')
+    .replace(/Ü/g, 'Ue')
+    .replace(/ß/g, 'ss')
+    .replace(/[^A-Za-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 40)
+}
+
+/** Datum im Dateinamen: 12.12.2026, dasselbe Datum wie im Brief. */
+export function dateiDatum(datum = new Date()): string {
+  const zwei = (n: number) => String(n).padStart(2, '0')
+  return `${zwei(datum.getDate())}.${zwei(datum.getMonth() + 1)}.${datum.getFullYear()}`
+}
+
+/** „anschreiben_Firma_12.12.2026.pdf“ oder „lebenslauf_Firma_12.12.2026.pdf“. */
+export function dateiname(art: 'anschreiben' | 'lebenslauf', bezeichnung: string, endung: 'docx' | 'pdf'): string {
+  return `${art}_${dateiStamm(bezeichnung) || 'ohne_Angabe'}_${dateiDatum()}.${endung}`
 }

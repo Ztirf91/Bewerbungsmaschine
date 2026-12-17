@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { AnalyseKasten } from '../components/bewerbung/AnalyseKasten'
 import { AnschreibenEditor } from '../components/bewerbung/AnschreibenEditor'
 import { DownloadKasten } from '../components/bewerbung/DownloadKasten'
+import { LebenslaufZurStelle } from '../components/bewerbung/LebenslaufZurStelle'
 import { NachverfolgungFormular } from '../components/bewerbung/NachverfolgungFormular'
 import { VerlaufListe } from '../components/bewerbung/VerlaufListe'
 import { PassungsEinschaetzung } from '../components/Passung'
 import { StatusAuswahl } from '../components/StatusAuswahl'
 import { schreibeAbsaetzeUm, schreibeNeu } from '../lib/api'
-import { findeFloskeln, LEERE_TEILE, setzeZusammen } from '../lib/anschreiben'
-import { springeZu, useMaschinenArbeit, useMaschinenKnoepfe } from '../maschine/maschine'
+import { LEERE_TEILE, setzeZusammen } from '../lib/anschreiben'
+import { LadeFehler, Ladehinweis } from '../components/Ladehinweis'
+import { useMaschinenArbeit } from '../maschine/maschine'
+import { starteMaschinenTon, stoppeMaschinenTon } from '../maschine/maschinenTon'
 import { formatiereDatum, istUeberfaellig } from '../lib/datum'
 import { abmelden, aktualisiereBewerbung, ladeBewerbung, ladeVerlauf, loescheBewerbung } from '../lib/supabase'
 import type { AbsatzAuftrag, AnschreibenTeile, Bewerbung, BewerbungAenderung, BewerbungStatus, Kreativitaet, VerlaufEintrag } from '../types'
@@ -19,6 +22,7 @@ type Meldung = { art: 'erfolg' | 'fehler'; text: string } | null
 export function BewerbungPage() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const ort = useLocation()
 
   const [bewerbung, setBewerbung] = useState<Bewerbung | null>(null)
   const [verlauf, setVerlauf] = useState<VerlaufEintrag[]>([])
@@ -31,31 +35,19 @@ export function BewerbungPage() {
   /** Zählt hoch, wenn eine Fassung von außen kommt (KI oder Wiederherstellen) – dann baut sich der Editor neu auf. */
   const [editorVersion, setEditorVersion] = useState(0)
 
-  // Große Maschine: läuft beim Neu-Schreiben, Abkürzungen zu den Bereichen dieser Seite.
+  // Große Maschine: Das Video läuft, solange das Anschreiben neu geschrieben wird.
   useMaschinenArbeit('neu-schreiben', neuSchreibtGerade, 'Das ganze Anschreiben wird neu geschrieben …')
-  const floskelAnzahl = bewerbung?.anschreiben_json ? findeFloskeln(bewerbung.anschreiben_json).length : 0
-  useMaschinenKnoepfe(
-    bewerbung
-      ? {
-          trichter: {
-            titel: 'Stellenanzeige',
-            onClick: () => {
-              const details = document.getElementById('anzeige') as HTMLDetailsElement | null
-              if (details) details.open = true
-              springeZu('anzeige')
-            },
-          },
-          scanner: { titel: 'Analyse', wert: bewerbung.passungsplan?.passung ? `Passung ${bewerbung.passungsplan.passung}` : undefined, onClick: () => springeZu('analyse') },
-          filter: { titel: 'Floskeln', wert: String(floskelAnzahl), onClick: () => springeZu('anschreiben') },
-          ausgabe: { titel: 'Herunterladen', onClick: () => springeZu('download') },
-        }
-      : {},
-  )
-
+  useEffect(() => {
+    if (neuSchreibtGerade) return () => stoppeMaschinenTon()
+    stoppeMaschinenTon()
+  }, [neuSchreibtGerade])
   const verlaufNeuLaden = useCallback(async (bewerbungId: string) => {
     const { verlauf } = await ladeVerlauf(bewerbungId)
     setVerlauf(verlauf)
   }, [])
+
+  const hinweis = (ort.state as { hinweis?: string } | null)?.hinweis ?? null
+  const anzeige = meldung ?? (hinweis ? { art: 'fehler' as const, text: hinweis } : null)
 
   useEffect(() => {
     if (!id) return
@@ -109,36 +101,39 @@ export function BewerbungPage() {
 
   async function neuSchreiben(kreativitaet: Kreativitaet, wuensche: string) {
     if (!bewerbung) return
-    // Stand vor dem Aufruf merken (die Seite hat gerade frisch gespeichert, falls es Änderungen gab).
-    const { bewerbung: aktuell } = await ladeBewerbung(bewerbung.id)
-    const vorher = aktuell?.anschreiben_json ?? bewerbung.anschreiben_json
-
+    starteMaschinenTon()
     setNeuSchreibtGerade(true)
     setMeldung(null)
-    const ergebnis = await schreibeNeu({ bewerbung_id: bewerbung.id, kreativitaet, wuensche: wuensche || undefined })
-    setNeuSchreibtGerade(false)
+    try {
+      // Stand vor dem Aufruf merken (die Seite hat gerade frisch gespeichert, falls es Änderungen gab).
+      const { bewerbung: aktuell } = await ladeBewerbung(bewerbung.id)
+      const vorher = aktuell?.anschreiben_json ?? bewerbung.anschreiben_json
+      const ergebnis = await schreibeNeu({ bewerbung_id: bewerbung.id, kreativitaet, wuensche: wuensche || undefined })
 
-    switch (ergebnis.art) {
-      case 'ok': {
-        const { bewerbung: neu } = await ladeBewerbung(bewerbung.id)
-        if (neu) setBewerbung(neu)
-        setVorherigeFassung(vorher)
-        setEditorVersion((v) => v + 1)
-        setMeldung({ art: 'erfolg', text: 'Neue Fassung ist da. Gefällt sie dir nicht, kannst du die vorherige wiederherstellen.' })
-        return
+      switch (ergebnis.art) {
+        case 'ok': {
+          const { bewerbung: neu } = await ladeBewerbung(bewerbung.id)
+          if (neu) setBewerbung(neu)
+          setVorherigeFassung(vorher)
+          setEditorVersion((v) => v + 1)
+          setMeldung({ art: 'erfolg', text: 'Neue Fassung ist da. Gefällt sie dir nicht, kannst du die vorherige wiederherstellen.' })
+          return
+        }
+        case 'nicht_angemeldet':
+          await abmelden()
+          navigate('/login', { replace: true })
+          return
+        case 'eingabe':
+          setMeldung({ art: 'fehler', text: ergebnis.meldung })
+          return
+        case 'fehler':
+          setMeldung({ art: 'fehler', text: `${ergebnis.titel} Vermutliche Ursache: ${ergebnis.ursache} Was du tun kannst: ${ergebnis.tipp}` })
+          return
+        case 'duplikat':
+          return // kommt beim Neu-Schreiben nicht vor
       }
-      case 'nicht_angemeldet':
-        await abmelden()
-        navigate('/login', { replace: true })
-        return
-      case 'eingabe':
-        setMeldung({ art: 'fehler', text: ergebnis.meldung })
-        return
-      case 'fehler':
-        setMeldung({ art: 'fehler', text: `${ergebnis.titel} Vermutliche Ursache: ${ergebnis.ursache} Was du tun kannst: ${ergebnis.tipp}` })
-        return
-      case 'duplikat':
-        return // kommt beim Neu-Schreiben nicht vor
+    } finally {
+      setNeuSchreibtGerade(false)
     }
   }
 
@@ -189,22 +184,29 @@ export function BewerbungPage() {
     if (!sicher) return
     const { error } = await loescheBewerbung(bewerbung.id)
     if (error) {
-      setMeldung({ art: 'fehler', text: 'Löschen hat nicht geklappt. Bitte Seite neu laden und noch einmal versuchen.' })
+      setMeldung({
+        art: 'fehler',
+        text: 'Löschen hat nicht geklappt. Vermutlich war die Internetverbindung kurz weg oder die Anmeldung ist abgelaufen. Bitte Seite neu laden und noch einmal versuchen.',
+      })
       return
     }
     navigate('/', { replace: true })
   }
 
-  if (zustand === 'laedt') return <p className="text-gray-600">Bewerbung wird geladen …</p>
-  if (zustand === 'nicht_gefunden' || zustand === 'fehler' || !bewerbung) {
+  if (zustand === 'laedt') return <Ladehinweis text="Bewerbung wird geladen …" />
+  if (zustand === 'fehler') {
+    return (
+      <LadeFehler
+        titel="Die Bewerbung konnte nicht geladen werden."
+        text="Vermutlich ist die Internetverbindung unterbrochen oder die Datenbank kurz nicht erreichbar. Deine Daten sind nicht verloren."
+      />
+    )
+  }
+  if (zustand === 'nicht_gefunden' || !bewerbung) {
     return (
       <section>
         <h1 className="mb-2 text-2xl font-semibold">Bewerbung nicht gefunden</h1>
-        <p className="mb-4 text-gray-600">
-          {zustand === 'fehler'
-            ? 'Die Bewerbung konnte nicht geladen werden. Vermutlich ist die Verbindung unterbrochen. Bitte Seite neu laden.'
-            : 'Diese Bewerbung gibt es nicht (mehr). Vielleicht wurde sie gelöscht.'}
-        </p>
+        <p className="mb-4 text-gray-600">Diese Bewerbung gibt es nicht (mehr). Vielleicht wurde sie gelöscht.</p>
         <Link to="/" className="text-petrol underline">
           Zurück zum Tracker
         </Link>
@@ -242,15 +244,23 @@ export function BewerbungPage() {
       </header>
 
       {/* sticky: Die Meldung bleibt oben im Bild, auch wenn man weit unten beim Anschreiben arbeitet. */}
-      {meldung && (
+      {anzeige && (
         <div
-          role={meldung.art === 'fehler' ? 'alert' : 'status'}
-          className={`sticky top-16 z-20 flex items-start justify-between gap-3 rounded-md border p-3 text-sm shadow-md ${
-            meldung.art === 'fehler' ? 'border-red-200 bg-red-50 text-red-800' : 'border-green-200 bg-green-50 text-green-800'
+          role={anzeige.art === 'fehler' ? 'alert' : 'status'}
+          className={`sticky top-2 z-20 flex md:top-16 items-start justify-between gap-3 rounded-md border p-3 text-sm shadow-md ${
+            anzeige.art === 'fehler' ? 'border-red-200 bg-red-50 text-red-800' : 'border-green-200 bg-green-50 text-green-800'
           }`}
         >
-          <p>{meldung.text}</p>
-          <button type="button" onClick={() => setMeldung(null)} aria-label="Meldung schließen" className="shrink-0 font-bold">
+          <p>{anzeige.text}</p>
+          <button
+            type="button"
+            onClick={() => {
+              setMeldung(null)
+              if (hinweis) navigate(ort.pathname, { replace: true, state: null })
+            }}
+            aria-label="Meldung schließen"
+            className="shrink-0 font-bold"
+          >
             ×
           </button>
         </div>
@@ -272,6 +282,12 @@ export function BewerbungPage() {
             onVorherigeWiederherstellen={vorherigeFassung ? vorherigeWiederherstellen : undefined}
           />
           <AnzeigeText text={bewerbung.job_text} url={bewerbung.job_url} />
+          <LebenslaufZurStelle
+            key={bewerbung.id}
+            bewerbung={bewerbung}
+            onFassung={(dokument) => setBewerbung({ ...bewerbung, lebenslauf_json: dokument })}
+            onHinweis={(text) => setMeldung({ art: 'fehler', text })}
+          />
         </div>
 
         <div className="space-y-6">

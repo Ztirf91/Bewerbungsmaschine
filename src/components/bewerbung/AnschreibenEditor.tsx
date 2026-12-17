@@ -3,6 +3,7 @@ import { findeFloskeln, zaehleWoerter } from '../../lib/anschreiben'
 import type { AbsatzAuftrag, AnschreibenTeile, Kreativitaet } from '../../types'
 import { Eingabefeld, eingabeKlassen } from '../Eingabefeld'
 import { useMaschinenArbeit } from '../../maschine/maschine'
+import { starteMaschinenTon, stoppeMaschinenTon } from '../../maschine/maschinenTon'
 import { AbsatzBlock } from './AbsatzBlock'
 import { NeuSchreibenKasten } from './NeuSchreibenKasten'
 
@@ -147,11 +148,16 @@ export function AnschreibenEditor(props: Props) {
 
   /** Änderungen von Hand zuerst speichern – die KI überarbeitet den gespeicherten Stand. */
   async function ganzNeuSchreiben(kreativitaet: Kreativitaet, wuensche: string) {
+    // Vor dem ersten await, sonst blockiert der Browser den Ton (kein Klick mehr in der Aufrufkette).
+    starteMaschinenTon()
     if (geaendert) {
       setSpeichert(true)
       const ok = await onSpeichern(teile)
       setSpeichert(false)
-      if (!ok) return
+      if (!ok) {
+        stoppeMaschinenTon()
+        return
+      }
     }
     onNeuSchreiben(kreativitaet, wuensche)
   }
@@ -242,7 +248,7 @@ export function AnschreibenEditor(props: Props) {
 
         {floskeln.length > 0 && (
           <div className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">
-            <p className="font-medium">Diese Stellen wirken schnell wie Standardtext:</p>
+            <p className="font-medium">Das klingt nach einem generierten Brief. Diese Stellen umschreiben:</p>
             <p className="mt-1">{floskeln.join(', ')}</p>
           </div>
         )}
