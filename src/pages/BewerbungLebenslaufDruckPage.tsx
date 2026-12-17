@@ -1,0 +1,67 @@
+import { useEffect, useState } from 'react'
+import { useParams } from 'react-router'
+import { useAuth } from '../auth/AuthContext'
+import { LebenslaufBlatt } from '../components/LebenslaufBlatt'
+import { dateiname } from '../lib/brief'
+import { alsLebenslauf, lebenslaufKontakt } from '../lib/lebenslauf'
+import { ladeBewerbung, ladeProfil } from '../lib/supabase'
+import type { LebenslaufDokument } from '../types'
+
+/** Druckansicht des Lebenslaufs dieser Bewerbung. Der vorgeschlagene Dateiname enthält Firma und Datum. */
+export function BewerbungLebenslaufDruckPage() {
+  const { id } = useParams()
+  const { session } = useAuth()
+  const userId = session?.user.id
+  const [name, setName] = useState('')
+  const [kontakt, setKontakt] = useState('')
+  const [dokument, setDokument] = useState<LebenslaufDokument | null>(null)
+  const [fehler, setFehler] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!id || !userId) return
+    Promise.all([ladeBewerbung(id), ladeProfil(userId)]).then(([b, p]) => {
+      if (!b.bewerbung) {
+        setFehler('Die Bewerbung wurde nicht gefunden.')
+        return
+      }
+      const fassung = alsLebenslauf(b.bewerbung.lebenslauf_json)
+      if (!fassung) {
+        setFehler('Für diese Bewerbung gibt es noch keinen angepassten Lebenslauf.')
+        return
+      }
+      setName(p.profil?.vollname?.trim() ?? '')
+      setKontakt(lebenslaufKontakt(p.profil))
+      // Das Design kommt aus dem Menü Lebenslauf, damit eine spätere Wahl auch hier gilt.
+      setDokument({ ...fassung, vorlage: alsLebenslauf(p.profil?.lebenslauf_json)?.vorlage ?? fassung.vorlage })
+      document.title = dateiname('lebenslauf', b.bewerbung.firma, 'pdf').replace(/\.pdf$/, '')
+    })
+  }, [id, userId])
+
+  useEffect(() => {
+    if (!dokument) return
+    const timer = setTimeout(() => window.print(), 400)
+    return () => clearTimeout(timer)
+  }, [dokument])
+
+  if (fehler) return <p className="p-8">{fehler}</p>
+  if (!dokument) return <p className="p-8 text-gray-600">Lebenslauf wird vorbereitet …</p>
+
+  return (
+    <div className="brief-umgebung">
+      <div className="nicht-drucken mx-auto flex max-w-[210mm] items-center justify-between gap-4 py-4 text-sm">
+        <span className="text-gray-600">
+          Im Druckfenster bei „Ziel“ <strong>„Als PDF speichern“</strong> wählen. Der vorgeschlagene Name enthält Firma
+          und Datum.
+        </span>
+        <button
+          type="button"
+          onClick={() => window.print()}
+          className="rounded-md bg-petrol px-4 py-2 font-medium text-white hover:bg-petrol-dunkel"
+        >
+          Drucken / als PDF speichern
+        </button>
+      </div>
+      <LebenslaufBlatt name={name} kontakt={kontakt} dokument={dokument} />
+    </div>
+  )
+}

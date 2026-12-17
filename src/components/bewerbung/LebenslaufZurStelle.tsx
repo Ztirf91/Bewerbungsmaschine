@@ -1,0 +1,174 @@
+import { useEffect, useState } from 'react'
+import { useAuth } from '../../auth/AuthContext'
+import { Eingabefeld, eingabeKlassen } from '../Eingabefeld'
+import { LebenslaufBlatt } from '../LebenslaufBlatt'
+import { alsLebenslauf, lebenslaufKontakt, passeLebenslaufFuerBewerbung, speichereProfiltext } from '../../lib/lebenslauf'
+import { ladeProfil } from '../../lib/supabase'
+import { useMaschinenArbeit } from '../../maschine/maschine'
+import type { Bewerbung, LebenslaufDokument } from '../../types'
+
+/** Der Absatz aus dem Menü Lebenslauf ist die Vorlage. Stationen bleiben, der Text gilt nur für diese Bewerbung. */
+export function LebenslaufZurStelle({
+  bewerbung,
+  onFassung,
+  onHinweis,
+}: {
+  bewerbung: Bewerbung
+  onFassung: (dokument: LebenslaufDokument) => void
+  onHinweis: (text: string) => void
+}) {
+  const { session } = useAuth()
+  const userId = session?.user.id
+  const gespeichert = alsLebenslauf(bewerbung.lebenslauf_json)?.kurzprofil
+  const [name, setName] = useState('')
+  const [kontakt, setKontakt] = useState('')
+  const [basis, setBasis] = useState<LebenslaufDokument | null>(alsLebenslauf(bewerbung.lebenslauf_json))
+  const [text, setText] = useState(gespeichert ?? '')
+  const [geladen, setGeladen] = useState(false)
+  const [kommentar, setKommentar] = useState('')
+  const [arbeitet, setArbeitet] = useState(false)
+  const [speichert, setSpeichert] = useState(false)
+  const [gesichert, setGesichert] = useState<string | null>(null)
+
+  useMaschinenArbeit('lebenslauf-anpassen', arbeitet, 'Profiltext wird neu geschrieben …')
+
+  useEffect(() => {
+    if (!userId) return
+    let aktiv = true
+    ladeProfil(userId).then(({ profil }) => {
+      if (!aktiv) return
+      const fassung = alsLebenslauf(profil?.lebenslauf_json)
+      setName(profil?.vollname?.trim() ?? '')
+      setKontakt(lebenslaufKontakt(profil))
+      setBasis(fassung)
+      setGeladen(true)
+      if (gespeichert === undefined && fassung) setText((aktuell) => aktuell || fassung.kurzprofil)
+    })
+    return () => {
+      aktiv = false
+    }
+  }, [userId, gespeichert])
+
+  const vorlage = (gespeichert !== undefined ? gespeichert : (basis?.kurzprofil ?? '')).replace(/\s+/g, ' ').trim()
+  const weichtAb = text.replace(/\s+/g, ' ').trim() !== vorlage
+
+  async function speichern(): Promise<boolean> {
+    if (!userId || speichert || arbeitet) return false
+    setSpeichert(true)
+    setGesichert(null)
+    const ergebnis = await speichereProfiltext(bewerbung.id, userId, text)
+    setSpeichert(false)
+    if (ergebnis.art === 'ok') {
+      setText(ergebnis.dokument.kurzprofil)
+      onFassung(ergebnis.dokument)
+      setGesichert('Profiltext gespeichert. Er gilt nur für diese Bewerbung.')
+      return true
+    }
+    onHinweis(ergebnis.text)
+    return false
+  }
+
+  async function neuSchreiben() {
+    if (!userId || arbeitet || speichert) return
+    setArbeitet(true)
+    setGesichert(null)
+    const ergebnis = await passeLebenslaufFuerBewerbung(bewerbung.id, userId, {
+      kurzprofil: text,
+      kommentar,
+    })
+    setArbeitet(false)
+    if (ergebnis.art === 'ok') {
+      setText(ergebnis.dokument.kurzprofil)
+      setKommentar('')
+      onFassung(ergebnis.dokument)
+      setGesichert('Neuer Profiltext ist da. Du kannst ihn noch ändern.')
+      return
+    }
+    if (ergebnis.art === 'hinweis') onHinweis(ergebnis.text)
+    else onHinweis('Die Anmeldung ist abgelaufen. Bitte neu anmelden und es noch einmal versuchen.')
+  }
+
+  async function alsPdf() {
+    if (weichtAb || gespeichert === undefined) {
+      const ok = await speichern()
+      if (!ok) return
+    }
+    window.open(`/bewerbung/${bewerbung.id}/lebenslauf`, '_blank', 'noopener')
+  }
+
+  return (
+    <section className="space-y-3">
+      <div>
+        <h2 className="text-lg font-semibold">Lebenslauf für diese Stelle</h2>
+        <p className="mt-1 text-sm text-gray-600">
+          Der Absatz oben ist die Vorlage aus deinem Lebenslauf. Stationen, Ausbildung und Kenntnisse bleiben. Du kannst
+          den Absatz hier ändern oder neu schreiben lassen.
+        </p>
+      </div>
+
+      {!basis && !geladen ? (
+        <p className="text-sm text-gray-600">Lebenslauf wird geladen …</p>
+      ) : !basis ? (
+        <p className="text-sm text-gray-600">
+          Lege zuerst im Menü Lebenslauf eine Fassung an. Der Absatz oben steht dann hier als Vorlage.
+        </p>
+      ) : (
+        <>
+          <Eingabefeld label="Profiltext" hinweis="Ein kurzer Absatz, höchstens 600 Zeichen. Er gilt nur für diese Bewerbung.">
+            <textarea
+              value={text}
+              maxLength={600}
+              rows={4}
+              disabled={arbeitet || speichert}
+              onChange={(event) => {
+                setText(event.target.value)
+                setGesichert(null)
+              }}
+              className={eingabeKlassen}
+            />
+          </Eingabefeld>
+          <Eingabefeld label="Was soll anders werden?" hinweis="Optional. Wird nur beim Neu-Schreiben mitgeschickt.">
+            <input
+              value={kommentar}
+              maxLength={500}
+              disabled={arbeitet || speichert}
+              onChange={(event) => setKommentar(event.target.value)}
+              placeholder="z. B. kürzer, die Leitung stärker nennen"
+              className={eingabeKlassen}
+            />
+          </Eingabefeld>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => void speichern()}
+              disabled={arbeitet || speichert || !weichtAb}
+              className="rounded-md bg-petrol px-4 py-2 text-sm font-medium text-white hover:bg-petrol-dunkel disabled:opacity-50"
+            >
+              {speichert ? 'Wird gespeichert …' : 'Profiltext speichern'}
+            </button>
+            <button
+              type="button"
+              onClick={() => void neuSchreiben()}
+              disabled={arbeitet || speichert}
+              className="rounded-md border border-petrol px-4 py-2 text-sm font-medium text-petrol hover:bg-petrol-hell disabled:opacity-50"
+            >
+              {arbeitet ? 'Wird geschrieben …' : 'Neu schreiben lassen'}
+            </button>
+            <button
+              type="button"
+              onClick={() => void alsPdf()}
+              disabled={arbeitet || speichert}
+              className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium hover:bg-gray-50 disabled:opacity-50"
+            >
+              Lebenslauf als PDF
+            </button>
+          </div>
+          {gesichert && <p className="text-sm text-green-800">{gesichert}</p>}
+          <div className="overflow-x-auto">
+            <LebenslaufBlatt name={name} kontakt={kontakt} dokument={{ ...basis, kurzprofil: text.trim() }} />
+          </div>
+        </>
+      )}
+    </section>
+  )
+}
