@@ -1,0 +1,11 @@
+# Lokale/Deploy-Einstellungen für Edge Functions.
+# verify_jwt = true: Gateway prüft das Bearer-Token schon vor dem Code.
+
+[functions.bewerbung]
+verify_jwt = true
+
+[functions.lebenslauf]
+verify_jwt = true
+
+[functions.coach]
+verify_jwt = true

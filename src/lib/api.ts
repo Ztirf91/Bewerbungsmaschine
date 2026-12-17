@@ -1,5 +1,5 @@
-// Aufrufe an n8n (den KI-Motor). Alle Anfragen tragen das Login-Token des Nutzers,
-// damit n8n bei Supabase prüfen kann, wer fragt.
+// Aufrufe an die KI (Supabase Edge Functions). Alle Anfragen tragen das Login-Token,
+// damit die Function prüfen kann, wer fragt.
 
 import type {
   AbsaetzeAnfrage,
@@ -10,9 +10,9 @@ import type {
   N8nFehlerCode,
   NeuSchreibenAnfrage,
 } from '../types'
+import { SCHREIBREGEL } from './anschreiben'
+import { kiBasisUrl, kiHeader, KI_FEHLT } from './kiBasis'
 import { supabase } from './supabase'
-
-const basisUrl = import.meta.env.VITE_N8N_BASE_URL
 
 /** Wie lange wir höchstens warten. Ein Anschreiben dauert 30–90 s, bei Nachbesserungen auch mehr. */
 const ZEITLIMIT_MS = 180_000
@@ -35,32 +35,48 @@ const istBewerbungsAntwort = (x: unknown): x is ErstellenErfolg =>
 const istAbsatzAntwort = (x: unknown): x is AbsaetzeErfolg =>
   typeof x === 'object' && x !== null && Array.isArray((x as AbsaetzeErfolg).absaetze)
 
+function mitRegel(text: string | undefined): string {
+  const eigen = text?.trim()
+  return eigen ? `${eigen}\n\n${SCHREIBREGEL}` : SCHREIBREGEL
+}
+
 export function erstelleBewerbung(anfrage: ErstellenAnfrage) {
-  return rufeN8n('bewerbung/erstellen', anfrage, istBewerbungsAntwort)
+  return rufeKi(
+    'bewerbung/erstellen',
+    { ...anfrage, hinweise: mitRegel(anfrage.hinweise) },
+    istBewerbungsAntwort,
+  )
 }
 
 /** Schreibt das Anschreiben einer bestehenden Bewerbung neu (gleiche Antwortform wie beim Erstellen). */
 export function schreibeNeu(anfrage: NeuSchreibenAnfrage) {
-  return rufeN8n('bewerbung/neu-schreiben', anfrage, istBewerbungsAntwort)
+  return rufeKi(
+    'bewerbung/neu-schreiben',
+    { ...anfrage, wuensche: mitRegel(anfrage.wuensche) },
+    istBewerbungsAntwort,
+  )
 }
 
 /** Überarbeitet nur die markierten Absätze – ein Aufruf, speichert nichts (die App übernimmt die Texte in den Editor). */
 export function schreibeAbsaetzeUm(anfrage: AbsaetzeAnfrage) {
-  return rufeN8n('bewerbung/neu-schreiben', anfrage, istAbsatzAntwort)
+  return rufeKi(
+    'bewerbung/neu-schreiben',
+    {
+      ...anfrage,
+      aenderungen: anfrage.aenderungen.map((aenderung) => ({ ...aenderung, wunsch: mitRegel(aenderung.wunsch) })),
+    },
+    istAbsatzAntwort,
+  )
 }
 
 /**
- * Gemeinsamer Aufruf für alle n8n-Webhooks. `istGueltig` prüft, ob die 200-Antwort die erwartete Form hat –
- * so merken wir, wenn n8n mittendrin abgebrochen hat und nur eine leere Antwort schickt.
+ * Gemeinsamer Aufruf für alle KI-Webhooks. `istGueltig` prüft, ob die 200-Antwort die erwartete Form hat –
+ * so merken wir, wenn die Function mittendrin abgebrochen hat und nur eine leere Antwort schickt.
  */
-async function rufeN8n<T>(pfad: string, nutzdaten: unknown, istGueltig: (x: unknown) => x is T): Promise<N8nErgebnis<T>> {
+async function rufeKi<T>(pfad: string, nutzdaten: unknown, istGueltig: (x: unknown) => x is T): Promise<N8nErgebnis<T>> {
+  const basisUrl = kiBasisUrl()
   if (!basisUrl) {
-    return {
-      art: 'fehler',
-      titel: 'Die App ist nicht fertig eingerichtet.',
-      ursache: 'In der Datei .env.local fehlt die Adresse von n8n (VITE_N8N_BASE_URL).',
-      tipp: 'Adresse eintragen und den Dev-Server neu starten.',
-    }
+    return { art: 'fehler', ...KI_FEHLT }
   }
 
   const { data } = await supabase.auth.getSession()
@@ -74,7 +90,7 @@ async function rufeN8n<T>(pfad: string, nutzdaten: unknown, istGueltig: (x: unkn
   try {
     antwort = await fetch(`${basisUrl}/${pfad}`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      headers: kiHeader(token),
       body: JSON.stringify(nutzdaten),
       signal: abbruch.signal,
     })
@@ -91,7 +107,7 @@ async function rufeN8n<T>(pfad: string, nutzdaten: unknown, istGueltig: (x: unkn
       art: 'fehler',
       titel: 'Der KI-Dienst ist nicht erreichbar.',
       ursache:
-        'Entweder ist deine Internetverbindung weg, oder der n8n-Server ist gerade nicht erreichbar bzw. der Workflow ist ausgeschaltet.',
+        'Entweder ist deine Internetverbindung weg, oder die Edge Function ist nicht erreichbar bzw. noch nicht deployed.',
       tipp: 'Internetverbindung prüfen und es in einer Minute noch einmal versuchen.',
     }
   } finally {
@@ -107,8 +123,8 @@ async function rufeN8n<T>(pfad: string, nutzdaten: unknown, istGueltig: (x: unkn
         art: 'fehler',
         titel: 'Beim Schreiben ist ein Schritt fehlgeschlagen.',
         ursache:
-          'n8n hat abgebrochen, bevor ein Entwurf gespeichert wurde. Meist liegt es am KI-Zugang (OpenAI-Schlüssel ohne Guthaben oder ohne Zugriff auf das Modell) oder an einer kurzen Störung.',
-        tipp: 'Noch einmal versuchen. Wenn es wieder passiert: in n8n unter „Executions“ nachsehen, welcher Schritt rot ist.',
+          'Die KI hat abgebrochen, bevor ein Entwurf gespeichert wurde. Meist liegt es am OpenAI-Schlüssel (kein Guthaben oder kein Zugriff auf das Modell) oder an einer kurzen Störung.',
+        tipp: 'Noch einmal versuchen. Wenn es wieder passiert: im Supabase-Dashboard unter Edge Functions → Logs nachsehen.',
       }
     case 401:
       return { art: 'nicht_angemeldet' }
@@ -119,8 +135,8 @@ async function rufeN8n<T>(pfad: string, nutzdaten: unknown, istGueltig: (x: unkn
     }
     case 400:
     case 404: {
-      // 404 kann zweierlei heißen: n8n meldet „Bewerbung nicht gefunden“ (mit status: fehler)
-      // oder der Workflow selbst ist nicht erreichbar (ohne unser Antwortformat).
+      // 404 kann zweierlei heißen: Function meldet „Bewerbung nicht gefunden“ (mit status: fehler)
+      // oder die Function selbst ist nicht deployed (ohne unser Antwortformat).
       const f = inhalt as { status?: string; code?: string; meldung?: string } | null
       if (antwort.status === 400 || f?.status === 'fehler') {
         return { art: 'eingabe', code: f?.code ?? 'unbekannt', meldung: f?.meldung ?? 'Die Eingabe ist unvollständig.' }
@@ -129,8 +145,8 @@ async function rufeN8n<T>(pfad: string, nutzdaten: unknown, istGueltig: (x: unkn
       return {
         art: 'fehler',
         titel: 'Der KI-Dienst kennt diese Adresse nicht.',
-        ursache: 'Der n8n-Workflow ist vermutlich ausgeschaltet (nicht veröffentlicht) oder die Adresse in .env.local stimmt nicht.',
-        tipp: 'In n8n prüfen, ob die Workflows „Bewerbungsmaschine – API …“ aktiv (veröffentlicht) sind.',
+        ursache: 'Die Edge Function ist vermutlich noch nicht deployed oder die Adresse in .env.local stimmt nicht.',
+        tipp: 'Prüfen, ob bewerbung, lebenslauf und coach deployed sind (siehe supabase/functions/README.md).',
       }
     }
   }
@@ -139,7 +155,7 @@ async function rufeN8n<T>(pfad: string, nutzdaten: unknown, istGueltig: (x: unkn
     art: 'fehler',
     titel: 'Beim Schreiben ist etwas schiefgegangen.',
     ursache: `Der KI-Dienst hat mit Fehler ${antwort.status} geantwortet. Häufigste Ursache: Die OpenAI-Anfrage ist fehlgeschlagen (Guthaben leer, Zeitüberschreitung oder Störung).`,
-    tipp: 'Noch einmal versuchen. Wenn es wieder passiert: in n8n unter „Executions“ nachsehen, welcher Schritt rot ist.',
+    tipp: 'Noch einmal versuchen. Wenn es wieder passiert: im Supabase-Dashboard unter Edge Functions → Logs nachsehen.',
   }
 }
 
