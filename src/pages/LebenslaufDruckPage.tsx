@@ -1,23 +1,31 @@
 import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { useAuth } from '../auth/AuthContext'
 import { LebenslaufBlatt } from '../components/LebenslaufBlatt'
 import { dateiname } from '../lib/brief'
 import { alsLebenslauf, lebenslaufKontakt } from '../lib/lebenslauf'
-import { ladeProfil } from '../lib/supabase'
+import { useProfilfoto } from '../lib/useProfilfoto'
+import { ladeProfil, supabase } from '../lib/supabase'
 import type { LebenslaufDokument } from '../types'
 
 /** Druckansicht des Lebenslaufs. Im Druckfenster „Als PDF speichern“ wählen. */
 export function LebenslaufDruckPage() {
   const { session } = useAuth()
   const userId = session?.user.id
+  // Mit ?pfad=<id> steht oben der Profiltext, den die Person für diesen Pfad geschrieben hat.
+  const pfadId = useSearchParams()[0].get('pfad')
   const [name, setName] = useState('')
   const [kontakt, setKontakt] = useState('')
   const [dokument, setDokument] = useState<LebenslaufDokument | null>(null)
   const [fehler, setFehler] = useState<string | null>(null)
+  const foto = useProfilfoto(userId)
 
   useEffect(() => {
     if (!userId) return
-    ladeProfil(userId).then(({ profil, error }) => {
+    const pfadAbfrage = pfadId
+      ? supabase.from('coach_ideen').select('titel, profiltext').eq('id', pfadId).maybeSingle()
+      : Promise.resolve({ data: null })
+    Promise.all([ladeProfil(userId), pfadAbfrage]).then(([{ profil, error }, { data: pfad }]) => {
       if (error || !profil) {
         setFehler('Der Lebenslauf konnte nicht geladen werden.')
         return
@@ -29,16 +37,17 @@ export function LebenslaufDruckPage() {
       }
       setName(profil.vollname?.trim() ?? '')
       setKontakt(lebenslaufKontakt(profil))
-      setDokument(fassung)
+      const profiltext = typeof pfad?.profiltext === 'string' ? pfad.profiltext.trim() : ''
+      setDokument(profiltext ? { ...fassung, kurzprofil: profiltext } : fassung)
       document.title = dateiname('lebenslauf', profil.vollname?.trim() || 'Lebenslauf', 'pdf').replace(/\.pdf$/, '')
     })
-  }, [userId])
+  }, [userId, pfadId])
 
   useEffect(() => {
-    if (!dokument) return
+    if (!dokument || !foto.geladen) return
     const timer = setTimeout(() => window.print(), 400)
     return () => clearTimeout(timer)
-  }, [dokument])
+  }, [dokument, foto.geladen])
 
   if (fehler) return <p className="p-8">{fehler}</p>
   if (!dokument) return <p className="p-8 text-gray-600">Lebenslauf wird vorbereitet …</p>
@@ -57,7 +66,7 @@ export function LebenslaufDruckPage() {
           Drucken / als PDF speichern
         </button>
       </div>
-      <LebenslaufBlatt name={name} kontakt={kontakt} dokument={dokument} />
+      <LebenslaufBlatt name={name} kontakt={kontakt} dokument={dokument} fotoUrl={foto.url} />
     </div>
   )
 }

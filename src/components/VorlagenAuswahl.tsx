@@ -1,88 +1,61 @@
-import { VORLAGEN } from '../lib/lebenslaufVorlagen'
+import { LebenslaufBlatt } from './LebenslaufBlatt'
+import { BEISPIEL_KONTAKT, BEISPIEL_LEBENSLAUF, BEISPIEL_NAME, VORLAGEN } from '../lib/lebenslaufVorlagen'
 import { LEBENSLAUF_VORLAGEN, type LebenslaufVorlage } from '../types'
-
-/** Kleine Skizze je Vorlage: Kopf, Profilzeilen, Abschnitte. Nur Andeutung, die echte Vorschau steht darunter. */
-function Skizze({ vorlage }: { vorlage: LebenslaufVorlage }) {
-  const farbe = VORLAGEN[vorlage].akzent
-  const zeile = 'h-1 rounded-full bg-gray-300'
-  if (vorlage === 'zweispaltig') {
-    return (
-      <div className="flex h-20 overflow-hidden rounded border border-gray-200 bg-white">
-        <div className="w-1/3 space-y-1 p-1.5" style={{ backgroundColor: '#e3f0ee' }}>
-          <div className="h-1.5 rounded-full" style={{ backgroundColor: farbe }} />
-          <div className={zeile} />
-          <div className={zeile} />
-        </div>
-        <div className="flex-1 space-y-1 p-1.5">
-          <div className="h-1 w-1/3 rounded-full" style={{ backgroundColor: farbe }} />
-          <div className={zeile} />
-          <div className={`${zeile} w-4/5`} />
-          <div className="mt-2 h-1 w-1/3 rounded-full" style={{ backgroundColor: farbe }} />
-          <div className={zeile} />
-        </div>
-      </div>
-    )
-  }
-  const mitte = vorlage === 'elegant'
-  return (
-    <div className="h-20 space-y-1 overflow-hidden rounded border border-gray-200 bg-white">
-      <div className={vorlage === 'modern' ? 'space-y-1 p-1.5' : 'space-y-1 px-1.5 pt-1.5'} style={vorlage === 'modern' ? { backgroundColor: farbe } : undefined}>
-        <div
-          className={`h-1.5 w-1/2 rounded-full ${mitte ? 'mx-auto' : ''}`}
-          style={{ backgroundColor: vorlage === 'modern' ? '#fff' : farbe }}
-        />
-      </div>
-      <div className="space-y-1 px-1.5">
-        <div className={`${zeile} ${mitte ? 'mx-auto w-4/5' : ''}`} />
-        <div className={`${zeile} ${mitte ? 'mx-auto w-3/5' : 'w-4/5'}`} />
-        <div className={`mt-2 h-1 w-1/3 rounded-full ${mitte ? 'mx-auto' : ''}`} style={{ backgroundColor: farbe }} />
-        {vorlage === 'zeitleiste' ? (
-          <div className="flex gap-1">
-            <div className="h-1 w-1/4 rounded-full bg-gray-400" />
-            <div className={`${zeile} flex-1`} />
-          </div>
-        ) : (
-          <div className={zeile} />
-        )}
-      </div>
-    </div>
-  )
-}
 
 export function VorlagenAuswahl({
   wert,
   onWahl,
   gesperrt,
+  fotoUrl,
 }: {
   wert: LebenslaufVorlage
   onWahl: (vorlage: LebenslaufVorlage) => void
   gesperrt: boolean
+  fotoUrl?: string | null
 }) {
   return (
     <fieldset>
-      <legend className="mb-2 text-sm font-medium">Design</legend>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        {LEBENSLAUF_VORLAGEN.map((vorlage) => (
-          <label
-            key={vorlage}
-            className={`cursor-pointer rounded-lg border p-2 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-petrol ${
-              wert === vorlage ? 'border-petrol bg-petrol-hell' : 'border-gray-200 bg-white hover:border-petrol/50'
-            } ${gesperrt ? 'cursor-not-allowed opacity-60' : ''}`}
-          >
-            <input
-              type="radio"
-              name="lebenslauf-vorlage"
-              value={vorlage}
-              checked={wert === vorlage}
-              disabled={gesperrt}
-              onChange={() => onWahl(vorlage)}
-              className="sr-only"
-            />
-            <Skizze vorlage={vorlage} />
-            <span className="mt-2 block font-medium">{VORLAGEN[vorlage].name}</span>
-            <span className="block text-xs text-gray-600">{VORLAGEN[vorlage].beschreibung}</span>
-          </label>
-        ))}
+      <legend className="sr-only">Format wählen</legend>
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <p className="text-xs font-medium tracking-[0.16em] text-petrol uppercase">Schritt 2</p>
+          <h2 className="mt-1 font-titel text-2xl text-tinte">Format wählen</h2>
+        </div>
+        <p className="max-w-sm text-sm text-gray-600">Fünf Gestaltungen. Eine anklicken, darunter liegt das ganze Blatt.</p>
+      </div>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        {LEBENSLAUF_VORLAGEN.map((vorlage) => {
+          const aktiv = wert === vorlage
+          return (
+            <label
+              key={vorlage}
+              className={`group cursor-pointer overflow-hidden rounded-2xl border bg-white text-sm shadow-sm transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-petrol ${
+                aktiv ? 'border-petrol ring-2 ring-petrol/25' : 'border-gray-200 hover:-translate-y-0.5 hover:border-petrol/40 hover:shadow-md'
+              } ${gesperrt ? 'cursor-not-allowed opacity-60' : ''}`}
+            >
+              <input
+                type="radio"
+                name="lebenslauf-vorlage"
+                value={vorlage}
+                checked={aktiv}
+                disabled={gesperrt}
+                onChange={() => onWahl(vorlage)}
+                className="sr-only"
+              />
+              <div className="cv-karte-vorschau" aria-hidden="true">
+                <LebenslaufBlatt
+                  name={BEISPIEL_NAME}
+                  kontakt={BEISPIEL_KONTAKT}
+                  dokument={{ ...BEISPIEL_LEBENSLAUF, vorlage }}
+                  fotoUrl={fotoUrl}
+                />
+              </div>
+              <span className="block px-3 pt-2 font-medium text-tinte">{VORLAGEN[vorlage].name}</span>
+              <span className="block px-3 pb-3 text-xs leading-snug text-gray-600">{VORLAGEN[vorlage].beschreibung}</span>
+              {aktiv && <span className="mb-3 ml-3 inline-block rounded-full bg-petrol px-2 py-0.5 text-[11px] font-medium text-white">Gewählt</span>}
+            </label>
+          )
+        })}
       </div>
     </fieldset>
   )

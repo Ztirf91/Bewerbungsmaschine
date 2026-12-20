@@ -48,7 +48,7 @@ export function StrategieAbschnitt({
         <h2 className="text-xl font-semibold">Zielpool</h2>
         <p className="mt-1 text-sm text-gray-600">
           Wo Wollen und Realität sich überschneiden: worin du gut bist und was du gern tust – und was die Welt braucht.
-          Mehrere dürfen offen bleiben. Das zuletzt geänderte ist gerade dein Ziel.
+          Mehrere dürfen offen bleiben. Womit du ernst machst, legst du darunter als Pfad fest.
         </p>
       </div>
 
@@ -66,7 +66,7 @@ export function StrategieAbschnitt({
         titel="Zielpool"
         leer="Noch nichts angehakt. Hake unten an, was du genauer ansehen willst."
         ideen={gruppen.erforschen}
-        kennzeichen={(index) => (index === 0 ? 'Dieses Ziel' : 'Daneben im Blick')}
+        kennzeichen={(idee) => (idee.pfad_seit ? (idee.pfad_haupt ? 'Hauptpfad' : 'Pfad') : 'Im Zielpool')}
         onSpeichern={onSpeichern}
         speichertId={speichertId}
         gesperrt={schlaegtVor}
@@ -108,7 +108,7 @@ function IdeenGruppe({
   titel: string
   leer: string
   ideen: Idee[]
-  kennzeichen?: (index: number) => string
+  kennzeichen?: (idee: Idee) => string
   onSpeichern: (id: string, aenderung: IdeeAenderung) => void
   speichertId: string | null
   gesperrt: boolean
@@ -138,7 +138,7 @@ function IdeenListe({
 }: {
   ideen: Idee[]
   leer: string
-  kennzeichen?: (index: number) => string
+  kennzeichen?: (idee: Idee) => string
   onSpeichern: (id: string, aenderung: IdeeAenderung) => void
   speichertId: string | null
   gesperrt: boolean
@@ -146,11 +146,11 @@ function IdeenListe({
   if (ideen.length === 0) return <p className="text-sm text-gray-600">{leer}</p>
   return (
     <div className="space-y-3">
-      {ideen.map((idee, index) => (
+      {ideen.map((idee) => (
         <IdeenKarte
           key={`${idee.id}-${idee.aktualisiert_am}`}
           idee={idee}
-          kennzeichen={kennzeichen?.(index)}
+          kennzeichen={kennzeichen?.(idee)}
           onSpeichern={(aenderung) => onSpeichern(idee.id, aenderung)}
           speichert={speichertId === idee.id}
           gesperrt={gesperrt}

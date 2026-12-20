@@ -4,10 +4,13 @@ import { LadeFehler, Ladehinweis } from '../components/Ladehinweis'
 import { PassungsKennzeichen } from '../components/Passung'
 import { StatusAuswahl } from '../components/StatusAuswahl'
 import { formatiereDatum, istUeberfaellig } from '../lib/datum'
-import { aendereStatus, ladeBewerbungen } from '../lib/supabase'
-import { STATUS_WERTE, type BewerbungKurz, type BewerbungStatus } from '../types'
+import { ladePfade } from '../coach/daten'
+import { aendereStatus, ladeBewerbungen, setzePfad } from '../lib/supabase'
+import { STATUS_WERTE, type BewerbungKurz, type BewerbungStatus, type Idee } from '../types'
 
 type Filter = BewerbungStatus | 'Alle'
+/** Eine Pfad-id, „alle“ oder „ohne“ (Bewerbungen, die zu keinem Pfad gehören). */
+type PfadFilter = string
 
 /**
  * Sortierung: zuerst nach dem Datum des nächsten Schritts (früheste oben),
@@ -30,14 +33,17 @@ export function TrackerPage() {
   /** Fehler bei einer Aktion (Status ändern) – die Liste bleibt sichtbar. */
   const [fehler, setFehler] = useState<string | null>(null)
   const [filter, setFilter] = useState<Filter>('Alle')
+  const [pfadFilter, setPfadFilter] = useState<PfadFilter>('alle')
+  const [pfade, setPfade] = useState<Idee[]>([])
   const [speichertId, setSpeichertId] = useState<string | null>(null)
 
   useEffect(() => {
     let abgebrochen = false
-    ladeBewerbungen().then(({ bewerbungen, error }) => {
+    Promise.all([ladeBewerbungen(), ladePfade()]).then(([{ bewerbungen, error }, { pfade: geladen }]) => {
       if (abgebrochen) return
       if (error) setLadeFehler(true)
       else setBewerbungen(bewerbungen)
+      setPfade(geladen)
       setLaedt(false)
     })
     return () => {
@@ -47,8 +53,12 @@ export function TrackerPage() {
 
   // useMemo: Filtern und Sortieren nur neu rechnen, wenn sich Liste oder Filter ändern.
   const sichtbar = useMemo(
-    () => bewerbungen.filter((b) => filter === 'Alle' || b.status === filter).sort(sortiere),
-    [bewerbungen, filter],
+    () =>
+      bewerbungen
+        .filter((b) => filter === 'Alle' || b.status === filter)
+        .filter((b) => pfadFilter === 'alle' || (pfadFilter === 'ohne' ? !b.pfad_id : b.pfad_id === pfadFilter))
+        .sort(sortiere),
+    [bewerbungen, filter, pfadFilter],
   )
 
   const anzahlJeStatus = useMemo(() => {
@@ -70,6 +80,20 @@ export function TrackerPage() {
     }
     // Zeile durch die Antwort der Datenbank ersetzen – so erscheint auch das vom Trigger gesetzte beworben_am.
     setBewerbungen((liste) => liste.map((b) => (b.id === id ? bewerbung : b)))
+  }
+
+  async function pfadAendern(id: string, pfadId: string | null) {
+    setSpeichertId(id)
+    setFehler(null)
+    const { error } = await setzePfad(id, pfadId)
+    setSpeichertId(null)
+    if (error) {
+      setFehler(
+        'Der Pfad konnte nicht gespeichert werden. Vermutlich war die Internetverbindung kurz weg oder die Anmeldung ist abgelaufen. Bitte noch einmal versuchen.',
+      )
+      return
+    }
+    setBewerbungen((liste) => liste.map((b) => (b.id === id ? { ...b, pfad_id: pfadId } : b)))
   }
 
   if (laedt) return <Ladehinweis text="Bewerbungen werden geladen …" />
@@ -104,12 +128,28 @@ export function TrackerPage() {
             anzahlJeStatus={anzahlJeStatus}
           />
 
+          {pfade.length > 0 && (
+            <PfadLeiste pfade={pfade} filter={pfadFilter} onFilter={setPfadFilter} bewerbungen={bewerbungen} />
+          )}
+
           {sichtbar.length === 0 ? (
-            <p className="text-gray-600">Keine Bewerbungen mit dem Status „{filter}“.</p>
+            <p className="text-gray-600">Keine Bewerbungen mit dieser Auswahl.</p>
           ) : (
             <>
-              <BewerbungTabelle bewerbungen={sichtbar} onStatus={statusAendern} speichertId={speichertId} />
-              <BewerbungKarten bewerbungen={sichtbar} onStatus={statusAendern} speichertId={speichertId} />
+              <BewerbungTabelle
+                bewerbungen={sichtbar}
+                onStatus={statusAendern}
+                speichertId={speichertId}
+                pfade={pfade}
+                onPfad={pfadAendern}
+              />
+              <BewerbungKarten
+                bewerbungen={sichtbar}
+                onStatus={statusAendern}
+                speichertId={speichertId}
+                pfade={pfade}
+                onPfad={pfadAendern}
+              />
             </>
           )}
         </>
@@ -164,10 +204,77 @@ function FilterLeiste({ filter, onFilter, gesamt, anzahlJeStatus }: FilterLeiste
   )
 }
 
+/** Zweite Filterzeile: nach Pfad aus dem Karrierecoach. Erscheint erst, wenn es Pfade gibt. */
+function PfadLeiste({
+  pfade,
+  filter,
+  onFilter,
+  bewerbungen,
+}: {
+  pfade: Idee[]
+  filter: PfadFilter
+  onFilter: (filter: PfadFilter) => void
+  bewerbungen: BewerbungKurz[]
+}) {
+  const optionen = [
+    { wert: 'alle', name: 'Alle Pfade', anzahl: bewerbungen.length },
+    ...pfade.map((pfad) => ({
+      wert: pfad.id,
+      name: pfad.titel,
+      anzahl: bewerbungen.filter((b) => b.pfad_id === pfad.id).length,
+    })),
+    { wert: 'ohne', name: 'Ohne Pfad', anzahl: bewerbungen.filter((b) => !b.pfad_id).length },
+  ]
+  return (
+    <div className="mb-4 flex flex-wrap gap-1" role="group" aria-label="Nach Pfad filtern">
+      {optionen.map(({ wert, name, anzahl }) => (
+        <button
+          key={wert}
+          type="button"
+          onClick={() => onFilter(wert)}
+          aria-pressed={filter === wert}
+          className={[
+            'max-w-full truncate rounded-full border px-3 py-1 text-sm',
+            filter === wert
+              ? 'border-petrol-dunkel bg-petrol-hell text-petrol-dunkel'
+              : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-100',
+          ].join(' ')}
+        >
+          {name} <span className="opacity-70">({anzahl})</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
 interface ListeProps {
   bewerbungen: BewerbungKurz[]
   onStatus: (id: string, status: BewerbungStatus) => void
   speichertId: string | null
+  pfade: Idee[]
+  onPfad: (id: string, pfadId: string | null) => void
+}
+
+/** Zuordnung zum Pfad direkt in der Liste. Ein früherer, inzwischen beendeter Pfad bleibt als Eintrag wählbar. */
+function PfadAuswahl({ bewerbung, pfade, onPfad, gesperrt }: { bewerbung: BewerbungKurz; pfade: Idee[]; onPfad: ListeProps['onPfad']; gesperrt: boolean }) {
+  const wert = bewerbung.pfad_id ?? ''
+  return (
+    <select
+      value={wert}
+      onChange={(e) => onPfad(bewerbung.id, e.target.value || null)}
+      disabled={gesperrt}
+      aria-label={`Pfad für ${bewerbung.firma}`}
+      className="max-w-40 rounded-md border border-gray-300 bg-white px-2 py-1 text-sm disabled:opacity-50"
+    >
+      <option value="">–</option>
+      {pfade.map((pfad) => (
+        <option key={pfad.id} value={pfad.id}>
+          {pfad.titel}
+        </option>
+      ))}
+      {wert && !pfade.some((pfad) => pfad.id === wert) && <option value={wert}>Früherer Pfad</option>}
+    </select>
+  )
 }
 
 function NaechsterSchritt({ bewerbung }: { bewerbung: BewerbungKurz }) {
@@ -183,7 +290,7 @@ function NaechsterSchritt({ bewerbung }: { bewerbung: BewerbungKurz }) {
 }
 
 /** Ab 768 px Breite: Tabelle */
-function BewerbungTabelle({ bewerbungen, onStatus, speichertId }: ListeProps) {
+function BewerbungTabelle({ bewerbungen, onStatus, speichertId, pfade, onPfad }: ListeProps) {
   return (
     <div className="hidden overflow-x-auto rounded-lg border border-gray-200 bg-white md:block">
       <table className="w-full text-left text-sm">
@@ -192,6 +299,7 @@ function BewerbungTabelle({ bewerbungen, onStatus, speichertId }: ListeProps) {
             <th className="px-3 py-2 font-medium">Firma / Stelle</th>
             <th className="px-3 py-2 font-medium">Chancen</th>
             <th className="px-3 py-2 font-medium">Status</th>
+            {pfade.length > 0 && <th className="px-3 py-2 font-medium">Pfad</th>}
             <th className="px-3 py-2 font-medium">Erstellt</th>
             <th className="px-3 py-2 font-medium">Beworben</th>
             <th className="px-3 py-2 font-medium">Nächster Schritt</th>
@@ -218,6 +326,11 @@ function BewerbungTabelle({ bewerbungen, onStatus, speichertId }: ListeProps) {
                   beschriftung={`Status für ${b.firma}`}
                 />
               </td>
+              {pfade.length > 0 && (
+                <td className="px-3 py-2">
+                  <PfadAuswahl bewerbung={b} pfade={pfade} onPfad={onPfad} gesperrt={speichertId === b.id} />
+                </td>
+              )}
               <td className="px-3 py-2 whitespace-nowrap">{formatiereDatum(b.erstellt_am)}</td>
               <td className="px-3 py-2 whitespace-nowrap">{formatiereDatum(b.beworben_am)}</td>
               <td className="px-3 py-2">
@@ -233,7 +346,7 @@ function BewerbungTabelle({ bewerbungen, onStatus, speichertId }: ListeProps) {
 }
 
 /** Unter 768 px Breite: Karten untereinander */
-function BewerbungKarten({ bewerbungen, onStatus, speichertId }: ListeProps) {
+function BewerbungKarten({ bewerbungen, onStatus, speichertId, pfade, onPfad }: ListeProps) {
   return (
     <ul className="space-y-3 md:hidden">
       {bewerbungen.map((b) => (
@@ -257,6 +370,14 @@ function BewerbungKarten({ bewerbungen, onStatus, speichertId }: ListeProps) {
             <dd>
               <PassungsKennzeichen passung={b.passung} />
             </dd>
+            {pfade.length > 0 && (
+              <>
+                <dt className="text-gray-500">Pfad</dt>
+                <dd>
+                  <PfadAuswahl bewerbung={b} pfade={pfade} onPfad={onPfad} gesperrt={speichertId === b.id} />
+                </dd>
+              </>
+            )}
             <dt className="text-gray-500">Erstellt</dt>
             <dd>{formatiereDatum(b.erstellt_am)}</dd>
             <dt className="text-gray-500">Beworben</dt>

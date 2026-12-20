@@ -11,7 +11,7 @@ import {
   textListe,
   type Kontext,
 } from '../_shared/http.ts'
-import { kiJson } from '../_shared/ki.ts'
+import { kiJson, modellAnschreiben } from '../_shared/ki.ts'
 import {
   ABSATZ_PROMPT,
   ANALYSE_PROMPT,
@@ -48,6 +48,7 @@ async function erstelle(k: Kontext): Promise<Response> {
   }
 
   const profil = await ladeProfil(k)
+  const pfadId = await eigenerPfad(k, text(k.body.pfad_id, 60))
 
   const analyse = await kiJson(ANALYSE_PROMPT, {
     stellenanzeige: jobText.slice(0, 12_000),
@@ -107,6 +108,8 @@ async function erstelle(k: Kontext): Promise<Response> {
       kreativitaet: String(kreativitaet),
       eckdaten,
       passungsplan,
+      // Nur mitschicken, wenn gesetzt: So klappt das Anlegen auch, solange die Spalte pfad_id noch fehlt.
+      ...(pfadId ? { pfad_id: pfadId } : {}),
     })
     .select('id')
     .single()
@@ -134,6 +137,16 @@ async function erstelle(k: Kontext): Promise<Response> {
     anschreiben: brief,
     qualitaet: { woerter: zaehleWoerter(anschreiben), floskeln: findeFloskeln(brief) },
   })
+}
+
+/**
+ * Die Bewerbung wird mit der Service-Role angelegt. Deshalb hier prüfen, dass der Pfad der Person gehört:
+ * Die Abfrage läuft mit ihrem Token, fremde Zeilen sieht sie wegen RLS nicht.
+ */
+async function eigenerPfad(k: Kontext, pfadId: string): Promise<string | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(pfadId)) return null
+  const { data } = await k.db.from('coach_ideen').select('id').eq('id', pfadId).maybeSingle()
+  return data?.id ?? null
 }
 
 async function neuSchreiben(k: Kontext): Promise<Response> {
@@ -205,20 +218,25 @@ async function umschreibeAbsaetze(k: Kontext): Promise<Response> {
   const profil = await ladeProfil(k)
   const bewerbung = await ladeBewerbung(k, bewerbungId)
 
-  const roh = await kiJson(ABSATZ_PROMPT, {
-    eckdaten: alsObjekt(bewerbung.eckdaten),
-    passungsplan: alsObjekt(bewerbung.passungsplan),
-    lebenslauf: profil.cv.slice(0, 8_000),
-    anschreiben_aktuell: text(k.body.anschreiben_aktuell, 8_000),
-    aenderungen: aenderungen.slice(0, 8).map((a) => {
-      const o = alsObjekt(a)
-      return {
-        nr: Number(o.nr) || 0,
-        text: text(o.text, 2_000),
-        wunsch: text(o.wunsch, 1_000),
-      }
-    }),
-  })
+  const roh = await kiJson(
+    ABSATZ_PROMPT,
+    {
+      eckdaten: alsObjekt(bewerbung.eckdaten),
+      passungsplan: alsObjekt(bewerbung.passungsplan),
+      lebenslauf: profil.cv.slice(0, 8_000),
+      anschreiben_aktuell: text(k.body.anschreiben_aktuell, 8_000),
+      aenderungen: aenderungen.slice(0, 8).map((a) => {
+        const o = alsObjekt(a)
+        return {
+          nr: Number(o.nr) || 0,
+          text: text(o.text, 2_000),
+          wunsch: text(o.wunsch, 1_000),
+        }
+      }),
+    },
+    70_000,
+    modellAnschreiben(),
+  )
 
   const liste = Array.isArray(roh.absaetze) ? roh.absaetze : []
   const absaetze = liste
@@ -247,19 +265,24 @@ async function schreibeBrief(eingabe: {
   bisher?: Record<string, unknown>
   vorher?: AnschreibenTeile
 }): Promise<AnschreibenTeile> {
-  const roh = await kiJson(BRIEF_PROMPT, {
-    kreativitaet: kreativText(eingabe.kreativitaet),
-    hinweise: eingabe.hinweise,
-    eckdaten: eingabe.eckdaten,
-    passungsplan: eingabe.passungsplan,
-    lebenslauf: eingabe.profil.cv.slice(0, 10_000),
-    ergaenzungen: eingabe.profil.zusatz,
-    // Volltext gekürzt – die Analyse trägt die Kernpunkte schon.
-    stellenanzeige_kurz: eingabe.jobText.slice(0, 4_000),
-    absender_name: eingabe.profil.vollname,
-    bisheriges_anschreiben: eingabe.bisher ?? null,
-    erster_entwurf_mit_floskeln: eingabe.vorher ?? null,
-  })
+  const roh = await kiJson(
+    BRIEF_PROMPT,
+    {
+      kreativitaet: kreativText(eingabe.kreativitaet),
+      hinweise: eingabe.hinweise,
+      eckdaten: eingabe.eckdaten,
+      passungsplan: eingabe.passungsplan,
+      lebenslauf: eingabe.profil.cv.slice(0, 10_000),
+      ergaenzungen: eingabe.profil.zusatz,
+      // Volltext gekürzt – die Analyse trägt die Kernpunkte schon.
+      stellenanzeige_kurz: eingabe.jobText.slice(0, 4_000),
+      absender_name: eingabe.profil.vollname,
+      bisheriges_anschreiben: eingabe.bisher ?? null,
+      erster_entwurf_mit_floskeln: eingabe.vorher ?? null,
+    },
+    70_000,
+    modellAnschreiben(),
+  )
   const teile = alsAnschreiben(roh, eingabe.profil.vollname)
   if (!teile) throw new Error('Anschreiben unvollständig')
   return teile

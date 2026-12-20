@@ -1,7 +1,8 @@
 // Gemeinsamer Rahmen für alle Edge Functions: CORS, Login-Prüfung, Antworten im vereinbarten Format.
 import { createClient, type SupabaseClient, type User } from 'npm:@supabase/supabase-js@2'
+import { nutzungSpeicher } from './nutzung.ts'
 
-const cors = {
+export const cors = {
   'Access-Control-Allow-Origin': Deno.env.get('ERLAUBTE_HERKUNFT') ?? '*',
   'Access-Control-Allow-Headers': 'authorization, content-type, apikey, x-client-info',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
@@ -73,7 +74,10 @@ export function bediene(routen: Record<string, Route>) {
     if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
     if (req.method !== 'POST') return antwort(405, { meldung: 'Nur POST.' })
 
-    const name = new URL(req.url).pathname.split('/').filter(Boolean).pop() ?? ''
+    const teile = new URL(req.url).pathname.split('/').filter(Boolean)
+    const name = teile.pop() ?? ''
+    const funktion = teile.pop() ?? ''
+    const pfad = funktion ? `${funktion}/${name}` : name
     const route = routen[name]
     // Ohne status: 'fehler', damit die App „Adresse unbekannt“ zeigt und nicht „Bewerbung nicht gefunden“.
     if (!route) return antwort(404, { meldung: `Unbekannter Pfad: ${name}` })
@@ -93,7 +97,10 @@ export function bediene(routen: Record<string, Route>) {
     if (typeof body !== 'object' || body === null) return fehler(400, 'ungueltig', 'Die Anfrage war leer.')
 
     try {
-      return await route({ ...sitzung, body: body as Record<string, unknown> })
+      return await nutzungSpeicher.run(
+        { userId: sitzung.user.id, email: sitzung.user.email ?? '', admin: sitzung.admin, pfad },
+        () => route({ ...sitzung, body: body as Record<string, unknown> }),
+      )
     } catch (e) {
       if (e instanceof Abbruch) return e.antwort
       // Nur die technische Meldung loggen, nie Inhalte aus Lebenslauf oder Anzeige.

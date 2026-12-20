@@ -1,4 +1,5 @@
 import type {
+  Arm,
   BildArt,
   BildBereich,
   BildErfolg,
@@ -7,11 +8,16 @@ import type {
   BildPunktEntwurf,
   BildStand,
   BildUrteil,
+  GespraechErfolg,
+  Herkunft,
+  Regal,
   Rueckmeldung,
+  Strecke,
   WeltKarte,
   WeltKarteErfolg,
+  ZielVorschlag,
 } from '../types'
-import { BILD_BEREICHE } from '../types'
+import { ARME, BILD_BEREICHE, HERKUNFT_WERTE, REGALE, STRECKE_WERTE } from '../types'
 import { zaehltAlsRueckmeldung } from './kreislaufStand'
 
 export const BEREICH_TEXT: Record<BildBereich, { name: string; leer: string }> = {
@@ -55,7 +61,10 @@ function alsEntwurf(wert: unknown): BildPunktEntwurf | null {
   const inhalt = text(roh.text, 300)
   if (!istBereich(roh.bereich) || !inhalt) return null
   const art: BildArt = roh.art === 'belegt' ? 'belegt' : 'vermutung'
-  return { bereich: roh.bereich, text: inhalt, beleg: text(roh.beleg, 300), art }
+  const entwurf: BildPunktEntwurf = { bereich: roh.bereich, text: inhalt, beleg: text(roh.beleg, 300), art }
+  // „Können“ ist kein Wunsch und bekommt deshalb keinen Lebensbereich.
+  if (roh.bereich !== 'koennen' && ARME.includes(roh.arm as Arm)) entwurf.arm = roh.arm as Arm
+  return entwurf
 }
 
 function alsFrage(wert: unknown): BildFrage | null {
@@ -75,6 +84,37 @@ export function pruefeBildAntwort(wert: unknown, modus: 'entwurf' | 'antwort' | 
   if (modus === 'entwurf' && punkte.length === 0) return null
   if (roh.naechste_frage !== null && roh.naechste_frage !== undefined && !alsFrage(roh.naechste_frage)) return null
   return { neue_punkte: punkte, naechste_frage: alsFrage(roh.naechste_frage) }
+}
+
+/** Ein Ziel aus dem Gespräch. Fehlt Titel, Stern oder Strecke, gilt es als nicht vorgeschlagen. */
+export function alsZielVorschlag(wert: unknown): ZielVorschlag | null {
+  if (typeof wert !== 'object' || wert === null) return null
+  const roh = wert as Record<string, unknown>
+  const titel = text(roh.titel, 160)
+  const stern = text(roh.stern_satz, 800)
+  if (!titel || !stern || !(STRECKE_WERTE as readonly string[]).includes(roh.strecke as string)) return null
+  return {
+    titel,
+    a_satz: text(roh.a_satz, 800),
+    stern_satz: stern,
+    strecke: roh.strecke as Strecke,
+    weil: text(roh.weil, 800),
+    naechster_blick: text(roh.naechster_blick, 800),
+    welt_satz: text(roh.welt_satz, 800),
+    etappen: textListe(roh.etappen, 240, 7),
+  }
+}
+
+/** Antwort aus dem offenen Gespräch. Ohne Antworttext ist sie unbrauchbar, Punkte und Merkzettel dürfen fehlen. */
+export function pruefeGespraech(wert: unknown): GespraechErfolg | null {
+  if (typeof wert !== 'object' || wert === null) return null
+  const roh = wert as Record<string, unknown>
+  const antwort = text(roh.antwort, 6000)
+  if (!antwort) return null
+  const punkte = Array.isArray(roh.neue_punkte)
+    ? roh.neue_punkte.map(alsEntwurf).filter((p): p is BildPunktEntwurf => p !== null).slice(0, 3)
+    : []
+  return { antwort, neue_punkte: punkte, merkzettel: text(roh.merkzettel, 6000), ziel_vorschlag: alsZielVorschlag(roh.ziel_vorschlag) }
 }
 
 export function pruefeWeltKarte(wert: unknown): WeltKarteErfolg | null {
@@ -122,7 +162,10 @@ export function alsBildStand(zeile: { aktualisiert_am?: unknown; punkte?: unknow
         if (!entwurf) return []
         const roh = wert as Record<string, unknown>
         const urteil = URTEILE.includes(roh.urteil as BildUrteil) ? (roh.urteil as BildUrteil) : 'offen'
-        return [{ ...entwurf, id: text(roh.id, 60) || neueId(), urteil, seit: text(roh.seit, 40) }]
+        const punkt: BildPunkt = { ...entwurf, id: text(roh.id, 60) || neueId(), urteil, seit: text(roh.seit, 40) }
+        if (REGALE.includes(roh.regal as Regal)) punkt.regal = roh.regal as Regal
+        if (HERKUNFT_WERTE.includes(roh.herkunft as Herkunft)) punkt.herkunft = roh.herkunft as Herkunft
+        return [punkt]
       })
     : []
   const gespraech = Array.isArray(zeile.gespraech)
@@ -178,4 +221,22 @@ export function kurzeRueckmeldungen(eintraege: Rueckmeldung[]) {
       status: eintrag.status,
       notizen: (eintrag.notizen ?? '').trim().slice(0, 500),
     }))
+}
+
+// ---------- Tiefgang: Rangfolge der Wünsche ----------
+
+/** Wünsche sind alle gesicherten Punkte außer „Können“: Das ist, was du hast, nicht was du willst. */
+export function wuensche(punkte: BildPunkt[]): BildPunkt[] {
+  return punkte.filter((punkt) => punkt.bereich !== 'koennen' && giltAlsGesichert(punkt))
+}
+
+/** true, sobald die Person irgendeinen Wunsch einsortiert hat. Erst dann fragt die KI gezielt nach leeren Lebensbereichen. */
+export function nutztTiefgang(punkte: BildPunkt[]): boolean {
+  return punkte.some((punkt) => punkt.regal || punkt.herkunft)
+}
+
+/** Lebensbereiche, zu denen noch kein Wunsch im Bild steht. */
+export function armeOffen(punkte: BildPunkt[]): Arm[] {
+  const belegt = new Set(wuensche(punkte).map((punkt) => punkt.arm))
+  return ARME.filter((arm) => !belegt.has(arm))
 }

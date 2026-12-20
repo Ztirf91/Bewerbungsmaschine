@@ -10,6 +10,7 @@ function kuerze(text: string): string {
 }
 
 const RUECKSPRUNG = [
+  { id: 'pfade', name: 'Pfad prüfen' },
   { id: 'strategie', name: 'Strategie anpassen' },
   { id: 'ziele', name: 'Noch das richtige Ziel?' },
   { id: 'du', name: 'Wer du bist, hat sich geändert' },

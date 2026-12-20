@@ -28,7 +28,7 @@ export function IdeenKarte({ idee, onSpeichern, speichert, gesperrt, kennzeichen
   return (
     <article className="space-y-3 rounded-lg border border-gray-200 bg-white p-4">
       {kennzeichen && <p className="text-xs font-medium text-petrol">{kennzeichen}</p>}
-      <p className="text-sm text-gray-500">Du musst dich nicht festlegen.</p>
+      {!idee.pfad_seit && <p className="text-sm text-gray-500">Du musst dich nicht festlegen.</p>}
       <h3 className="text-lg font-semibold">{idee.titel}</h3>
       <StreckeAnzeige wert={strecke} />
       <p className="text-sm">

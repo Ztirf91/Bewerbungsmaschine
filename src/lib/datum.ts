@@ -10,6 +10,15 @@ export function heuteIso(): string {
   return `${jetzt.getFullYear()}-${monat}-${tag}`
 }
 
+/** Das Datum in so vielen Tagen, in der Zeitzone des Browsers als 'YYYY-MM-DD'. */
+export function datumInTagen(tage: number): string {
+  const d = new Date()
+  d.setDate(d.getDate() + tage)
+  const monat = String(d.getMonth() + 1).padStart(2, '0')
+  const tag = String(d.getDate()).padStart(2, '0')
+  return `${d.getFullYear()}-${monat}-${tag}`
+}
+
 /** 'YYYY-MM-DD' oder Zeitstempel → '08.11.2026'. Leere Werte → '–'. */
 export function formatiereDatum(wert: string | null): string {
   if (!wert) return '–'

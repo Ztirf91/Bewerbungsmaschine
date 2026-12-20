@@ -8,10 +8,12 @@ import { BriefDruckPage } from './pages/BriefDruckPage'
 import { CoachPage } from './pages/CoachPage'
 import { GespraechPage } from './pages/GespraechPage'
 import { LebenslaufDruckPage } from './pages/LebenslaufDruckPage'
-import { FreigabenPage } from './pages/FreigabenPage'
+import { FreigabePage } from './pages/FreigabePage'
 import { LoginPage } from './pages/LoginPage'
+import { PasswortNeuPage } from './pages/PasswortNeuPage'
 import { NeueBewerbungPage } from './pages/NeueBewerbungPage'
 import { NichtGefundenPage } from './pages/NichtGefundenPage'
+import { NutzungPage } from './pages/NutzungPage'
 import { ProfilPage } from './pages/ProfilPage'
 import { StellensuchePage } from './pages/StellensuchePage'
 import { TrackerPage } from './pages/TrackerPage'
@@ -22,6 +24,9 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/passwort-neu" element={<PasswortNeuPage />} />
+          {/* Ziel der Links aus der Freigabe-Mail. Ohne Login: Der Link selbst ist der Nachweis. */}
+          <Route path="/freigabe" element={<FreigabePage />} />
 
           {/* Alles hierunter nur mit Login */}
           <Route element={<GeschuetzteRoute />}>
@@ -38,7 +43,7 @@ export default function App() {
               <Route path="/profil" element={<Navigate to="/lebenslauf" replace />} />
               <Route path="/neu" element={<NeueBewerbungPage />} />
               <Route path="/bewerbung/:id" element={<BewerbungPage />} />
-              <Route path="/freigaben" element={<FreigabenPage />} />
+              <Route path="/nutzung" element={<NutzungPage />} />
               <Route path="*" element={<NichtGefundenPage />} />
             </Route>
           </Route>

@@ -28,7 +28,9 @@ export function StrategieFokus({ ziel, eingabe }: { ziel: Idee | null; eingabe: 
 
       {ziel ? (
         <div className="space-y-2 rounded-md bg-petrol-hell/60 p-3 text-sm">
-          <p className="text-xs font-medium text-petrol">Dieses Ziel</p>
+          <p className="text-xs font-medium text-petrol">
+            {ziel.pfad_haupt ? 'Hauptpfad' : ziel.pfad_seit ? 'Pfad' : 'Dieses Ziel'}
+          </p>
           <p className="text-base font-semibold">{ziel.titel}</p>
           {ziel.naechster_blick && (
             <p>

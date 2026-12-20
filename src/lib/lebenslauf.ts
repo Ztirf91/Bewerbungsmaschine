@@ -307,6 +307,50 @@ export async function passeLebenslaufFuerBewerbung(
   return { art: 'ok' as const, dokument }
 }
 
+/**
+ * Schreibt den Absatz oben auf dem Lebenslauf für eine berufliche Richtung statt für eine Ausschreibung.
+ * Gespeichert wird hier nichts: Der Text kommt zurück und die Person übernimmt ihn am Pfad.
+ */
+export async function schreibeProfiltextFuerZiel(
+  userId: string,
+  ziel: { titel: string; stern_satz: string; welt_satz: string; etappen: string[] },
+  bisher: string,
+): Promise<{ art: 'ok'; text: string } | { art: 'hinweis'; text: string } | { art: 'nicht_angemeldet' }> {
+  const { profil } = await ladeProfil(userId)
+  const basis = alsLebenslauf(profil?.lebenslauf_json)
+  const cv = profil?.cv_text?.trim() ?? ''
+  if (cv.length < 40) {
+    return { art: 'hinweis', text: 'Dafür braucht es deinen Lebenslauf. Hinterlege ihn zuerst im Menü Lebenslauf.' }
+  }
+  const ergebnis = await rufeLebenslauf(
+    'lebenslauf/anpassen',
+    {
+      cv_text: cv.slice(0, 12_000),
+      zusatz: (profil?.zusatz ?? '').trim(),
+      kurzprofil: (bisher || basis?.kurzprofil || '').replace(/\s+/g, ' ').trim().slice(0, PROFIL_VON_HAND),
+      kommentar: 'Es gibt keine Ausschreibung. Schreib den Absatz für die berufliche Richtung in job_text.',
+      firma: '',
+      stelle: ziel.titel,
+      job_text: [
+        `Berufliche Richtung: ${ziel.titel}`,
+        ziel.stern_satz && `Ziel: ${ziel.stern_satz}`,
+        ziel.welt_satz && `Was diese Arbeit verlangt und welchen Bedarf sie deckt: ${ziel.welt_satz}`,
+        ziel.etappen.length > 0 && `Geplante Etappen: ${ziel.etappen.join('; ')}`,
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    },
+    'lebenslauf-anpassen.md',
+    true,
+  )
+  if (ergebnis.art === 'nicht_angemeldet') return { art: 'nicht_angemeldet' }
+  if (ergebnis.art !== 'ok') {
+    return { art: 'hinweis', text: ergebnis.art === 'eingabe' ? ergebnis.meldung : `${ergebnis.titel} ${ergebnis.ursache}` }
+  }
+  if (!ergebnis.dokument.kurzprofil) return { art: 'hinweis', text: 'Der Profiltext ließ sich nicht schreiben. Bitte noch einmal versuchen.' }
+  return { art: 'ok', text: ergebnis.dokument.kurzprofil }
+}
+
 export async function speichereLebenslauf(userId: string, dokument: LebenslaufDokument) {
   const { error } = await supabase
     .from('profile')

@@ -3,7 +3,8 @@ import { useAuth } from '../../auth/AuthContext'
 import { Eingabefeld, eingabeKlassen } from '../Eingabefeld'
 import { LebenslaufBlatt } from '../LebenslaufBlatt'
 import { alsLebenslauf, lebenslaufKontakt, passeLebenslaufFuerBewerbung, speichereProfiltext } from '../../lib/lebenslauf'
-import { ladeProfil } from '../../lib/supabase'
+import { useProfilfoto } from '../../lib/useProfilfoto'
+import { ladeProfil, supabase } from '../../lib/supabase'
 import { useMaschinenArbeit } from '../../maschine/maschine'
 import type { Bewerbung, LebenslaufDokument } from '../../types'
 
@@ -19,6 +20,7 @@ export function LebenslaufZurStelle({
 }) {
   const { session } = useAuth()
   const userId = session?.user.id
+  const foto = useProfilfoto(userId)
   const gespeichert = alsLebenslauf(bewerbung.lebenslauf_json)?.kurzprofil
   const [name, setName] = useState('')
   const [kontakt, setKontakt] = useState('')
@@ -35,19 +37,24 @@ export function LebenslaufZurStelle({
   useEffect(() => {
     if (!userId) return
     let aktiv = true
-    ladeProfil(userId).then(({ profil }) => {
+    // Gehört die Bewerbung zu einem Pfad mit eigenem Profiltext, ist der die Vorlage statt des allgemeinen Absatzes.
+    const pfadAbfrage = bewerbung.pfad_id
+      ? supabase.from('coach_ideen').select('profiltext').eq('id', bewerbung.pfad_id).maybeSingle()
+      : Promise.resolve({ data: null })
+    Promise.all([ladeProfil(userId), pfadAbfrage]).then(([{ profil }, { data: pfad }]) => {
       if (!aktiv) return
       const fassung = alsLebenslauf(profil?.lebenslauf_json)
+      const vomPfad = typeof pfad?.profiltext === 'string' ? pfad.profiltext.trim() : ''
       setName(profil?.vollname?.trim() ?? '')
       setKontakt(lebenslaufKontakt(profil))
-      setBasis(fassung)
+      setBasis(fassung && vomPfad ? { ...fassung, kurzprofil: vomPfad } : fassung)
       setGeladen(true)
-      if (gespeichert === undefined && fassung) setText((aktuell) => aktuell || fassung.kurzprofil)
+      if (gespeichert === undefined && fassung) setText((aktuell) => aktuell || vomPfad || fassung.kurzprofil)
     })
     return () => {
       aktiv = false
     }
-  }, [userId, gespeichert])
+  }, [userId, gespeichert, bewerbung.pfad_id])
 
   const vorlage = (gespeichert !== undefined ? gespeichert : (basis?.kurzprofil ?? '')).replace(/\s+/g, ' ').trim()
   const weichtAb = text.replace(/\s+/g, ' ').trim() !== vorlage
@@ -165,7 +172,7 @@ export function LebenslaufZurStelle({
           </div>
           {gesichert && <p className="text-sm text-green-800">{gesichert}</p>}
           <div className="overflow-x-auto">
-            <LebenslaufBlatt name={name} kontakt={kontakt} dokument={{ ...basis, kurzprofil: text.trim() }} />
+            <LebenslaufBlatt name={name} kontakt={kontakt} dokument={{ ...basis, kurzprofil: text.trim() }} fotoUrl={foto.url} />
           </div>
         </>
       )}

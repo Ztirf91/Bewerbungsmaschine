@@ -14,8 +14,18 @@ import { LadeFehler, Ladehinweis } from '../components/Ladehinweis'
 import { useMaschinenArbeit } from '../maschine/maschine'
 import { starteMaschinenTon, stoppeMaschinenTon } from '../maschine/maschinenTon'
 import { formatiereDatum, istUeberfaellig } from '../lib/datum'
+import { ladePfade } from '../coach/daten'
 import { abmelden, aktualisiereBewerbung, ladeBewerbung, ladeVerlauf, loescheBewerbung } from '../lib/supabase'
-import type { AbsatzAuftrag, AnschreibenTeile, Bewerbung, BewerbungAenderung, BewerbungStatus, Kreativitaet, VerlaufEintrag } from '../types'
+import type {
+  AbsatzAuftrag,
+  AnschreibenTeile,
+  Bewerbung,
+  BewerbungAenderung,
+  BewerbungStatus,
+  Idee,
+  Kreativitaet,
+  VerlaufEintrag,
+} from '../types'
 
 type Meldung = { art: 'erfolg' | 'fehler'; text: string } | null
 
@@ -26,6 +36,7 @@ export function BewerbungPage() {
 
   const [bewerbung, setBewerbung] = useState<Bewerbung | null>(null)
   const [verlauf, setVerlauf] = useState<VerlaufEintrag[]>([])
+  const [pfade, setPfade] = useState<Idee[]>([])
   const [zustand, setZustand] = useState<'laedt' | 'da' | 'nicht_gefunden' | 'fehler'>('laedt')
   const [meldung, setMeldung] = useState<Meldung>(null)
   const [statusSpeichert, setStatusSpeichert] = useState(false)
@@ -52,8 +63,9 @@ export function BewerbungPage() {
   useEffect(() => {
     if (!id) return
     let abgebrochen = false
-    Promise.all([ladeBewerbung(id), ladeVerlauf(id)]).then(([b, v]) => {
+    Promise.all([ladeBewerbung(id), ladeVerlauf(id), ladePfade()]).then(([b, v, p]) => {
       if (abgebrochen) return
+      setPfade(p.pfade)
       if (b.error) setZustand('fehler')
       else if (!b.bewerbung) setZustand('nicht_gefunden')
       else {
@@ -293,7 +305,7 @@ export function BewerbungPage() {
         <div className="space-y-6">
           <DownloadKasten bewerbung={bewerbung} />
           <AnalyseKasten plan={bewerbung.passungsplan} />
-          <NachverfolgungFormular bewerbung={bewerbung} onSpeichern={(a) => speichern(a, 'Gespeichert.')} />
+          <NachverfolgungFormular bewerbung={bewerbung} pfade={pfade} onSpeichern={(a) => speichern(a, 'Gespeichert.')} />
           <VerlaufListe verlauf={verlauf} />
           <button type="button" onClick={loeschen} className="text-sm text-red-700 underline hover:text-red-900">
             Bewerbung löschen

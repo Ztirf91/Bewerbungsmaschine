@@ -24,11 +24,17 @@ interface TextArt {
  * Word-Datei mit echten Absätzen und schlichten Tabellen, damit man sie in Word weiterbearbeiten kann.
  * Die Vorlage bestimmt Schrift, Farbe, Kopf, Überschriften und Aufbau (siehe lebenslaufVorlagen.ts).
  */
-export async function erzeugeLebenslaufWord(name: string, kontakt: string, dokument: LebenslaufDokument): Promise<Blob> {
-  const { AlignmentType, BorderStyle, Document, Packer, Paragraph, ShadingType, Table, TableCell, TableRow, TextRun, WidthType } =
+export async function erzeugeLebenslaufWord(
+  name: string,
+  kontakt: string,
+  dokument: LebenslaufDokument,
+  foto: Uint8Array | null = null,
+): Promise<Blob> {
+  const { AlignmentType, BorderStyle, Document, ImageRun, Packer, Paragraph, ShadingType, Table, TableCell, TableRow, TextRun, WidthType } =
     await import('docx')
 
   const stil = VORLAGEN[dokument.vorlage ?? 'klassisch'].word
+  const seitenleisteFarbe = stil.seitenleisteText ?? '165451'
   const inhalt = 17 * CM
   const ohneRand = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' }
   const raender = { top: ohneRand, bottom: ohneRand, left: ohneRand, right: ohneRand }
@@ -158,6 +164,23 @@ export async function erzeugeLebenslaufWord(name: string, kontakt: string, dokum
     return bloecke
   }
 
+  const PX = 96 / 2.54
+  const fotoAbsatz = (lage: 'links' | 'mitte' | 'rechts' = 'rechts') =>
+    foto
+      ? new Paragraph({
+          alignment: lage === 'mitte' ? AlignmentType.CENTER : lage === 'links' ? AlignmentType.LEFT : AlignmentType.RIGHT,
+          spacing: { after: 80 },
+          children: [
+            new ImageRun({
+              type: 'jpg',
+              data: foto,
+              transformation: { width: Math.round(2.8 * PX), height: Math.round(2.8 * PX) },
+              altText: { name: 'Profilfoto', description: `Profilfoto von ${name || 'Lebenslauf'}`, title: 'Profilfoto' },
+            }),
+          ],
+        })
+      : null
+
   const kinder: Block[] = []
 
   if (stil.aufbau === 'seitenleiste') {
@@ -166,7 +189,12 @@ export async function erzeugeLebenslaufWord(name: string, kontakt: string, dokum
       .map((teil) => teil.trim())
       .filter(Boolean)
     const liste = (titel: string, eintraege: string[]) =>
-      eintraege.length === 0 ? [] : [ueberschrift(titel), ...eintraege.map((eintrag) => absatz(eintrag, { groesse: 20, nach: 40 }))]
+      eintraege.length === 0
+        ? []
+        : [
+            absatz(titel, { fett: true, versal: true, farbe: stil.akzent, groesse: 18, vor: 200, nach: 60 }),
+            ...eintraege.map((eintrag) => absatz(eintrag, { groesse: 20, farbe: seitenleisteFarbe, nach: 40 })),
+          ]
     const haupt = inhalt - SEITENLEISTE
     kinder.push(
       tabelle(
@@ -175,12 +203,14 @@ export async function erzeugeLebenslaufWord(name: string, kontakt: string, dokum
           zelle(
             SEITENLEISTE,
             [
-              absatz(name || 'Lebenslauf', { fett: true, farbe: '165451', groesse: 34, nach: 120 }),
-              ...kontaktZeilen.map((zeile) => absatz(zeile, { groesse: 19, nach: 40 })),
+              ...(fotoAbsatz('links') ? [fotoAbsatz('links')!] : []),
+              absatz('LEBENSLAUF', { fett: true, farbe: stil.akzent, groesse: 16, nach: 60 }),
+              absatz(name || 'Lebenslauf', { fett: true, farbe: seitenleisteFarbe, groesse: 34, nach: 120 }),
+              ...kontaktZeilen.map((zeile) => absatz(zeile, { groesse: 19, farbe: seitenleisteFarbe, nach: 40 })),
               ...liste('Kenntnisse', dokument.kenntnisse),
               ...liste('Sprachen', dokument.sprachen),
             ],
-            'E3F0EE',
+            stil.seitenleiste ?? '143532',
           ),
           zelle(haupt, [...profil(true), ...werdegang(haupt - 400)]),
         ],
@@ -188,30 +218,45 @@ export async function erzeugeLebenslaufWord(name: string, kontakt: string, dokum
     )
   } else {
     if (stil.kopf === 'band') {
+      const kopfFarbe = stil.kopfFuellung ?? stil.akzent
+      const text = [
+        absatz('LEBENSLAUF', { fett: true, farbe: 'E8792B', groesse: 16, nach: 40 }),
+        absatz(name || 'Lebenslauf', { fett: true, farbe: 'FFFFFF', groesse: 48, nach: 40 }),
+        ...(kontakt ? [absatz(kontakt, { farbe: 'C9DDD9', groesse: 20, nach: 0 })] : []),
+      ]
       kinder.push(
-        tabelle(
-          [inhalt],
-          [
-            zelle(
-              inhalt,
-              [
-                absatz(name || 'Lebenslauf', { fett: true, farbe: 'FFFFFF', groesse: 44, nach: 40 }),
-                ...(kontakt ? [absatz(kontakt, { farbe: 'E3F0EE', groesse: 20, nach: 0 })] : []),
-              ],
-              stil.akzent,
-            ),
-          ],
-        ),
+        foto
+          ? tabelle(
+              [inhalt - 3.4 * CM, 3.4 * CM],
+              [zelle(inhalt - 3.4 * CM, text, kopfFarbe), zelle(3.4 * CM, [fotoAbsatz()!], kopfFarbe)],
+            )
+          : tabelle([inhalt], [zelle(inhalt, text, kopfFarbe)]),
         absatz('', { nach: 60 }),
       )
     } else {
       const mitte = stil.kopf === 'mitte'
-      kinder.push(absatz(name || 'Lebenslauf', { fett: !mitte, farbe: stil.akzent, groesse: mitte ? 44 : 36, mitte, nach: 40 }))
-      if (kontakt) kinder.push(absatz(kontakt, { groesse: 20, mitte, nach: 120 }))
+      if (foto && mitte) kinder.push(fotoAbsatz('mitte')!)
+      if (foto && !mitte) {
+        kinder.push(
+          tabelle(
+            [inhalt - 3.4 * CM, 3.4 * CM],
+            [
+              zelle(inhalt - 3.4 * CM, [
+                absatz(name || 'Lebenslauf', { fett: true, farbe: stil.akzent, groesse: 36, nach: 40 }),
+                ...(kontakt ? [absatz(kontakt, { groesse: 20, nach: 0 })] : []),
+              ]),
+              zelle(3.4 * CM, [fotoAbsatz()!]),
+            ],
+          ),
+        )
+      } else {
+        kinder.push(absatz(name || 'Lebenslauf', { fett: !mitte, farbe: stil.akzent, groesse: mitte ? 44 : 36, mitte, nach: 40 }))
+        if (kontakt) kinder.push(absatz(kontakt, { groesse: 20, mitte, nach: 120 }))
+      }
     }
     kinder.push(...profil(false), ...werdegang(inhalt))
-    if (dokument.kenntnisse.length > 0) kinder.push(ueberschrift('Kenntnisse'), absatz(dokument.kenntnisse.join(' · ')))
-    if (dokument.sprachen.length > 0) kinder.push(ueberschrift('Sprachen'), absatz(dokument.sprachen.join(' · ')))
+    if (dokument.kenntnisse.length > 0) kinder.push(ueberschrift('Kenntnisse'), absatz(dokument.kenntnisse.join('  ·  ')))
+    if (dokument.sprachen.length > 0) kinder.push(ueberschrift('Sprachen'), absatz(dokument.sprachen.join('  ·  ')))
   }
 
   const datei = new Document({

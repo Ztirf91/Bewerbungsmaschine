@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '../auth/AuthContext'
 import { Eingabefeld, eingabeKlassen } from '../components/Eingabefeld'
 import { KreativitaetAuswahl } from '../components/KreativitaetAuswahl'
@@ -9,10 +9,19 @@ import { formatiereDatum } from '../lib/datum'
 import { lesePdfText } from '../lib/pdf'
 import { useMaschinenArbeit, useMaschinenRegler } from '../maschine/maschine'
 import { starteMaschinenTon, stoppeMaschinenTon } from '../maschine/maschinenTon'
+import { ladePfade } from '../coach/daten'
 import { abmelden, ladeProfil } from '../lib/supabase'
-import type { FruehereBewerbung, Kreativitaet } from '../types'
+import type { FruehereBewerbung, Idee, Kreativitaet } from '../types'
 
 type Quelle = 'text' | 'url' | 'pdf'
+
+/** Was die Stellensuche mitgibt, wenn jemand dort „Bewerbung vorbereiten“ wählt. */
+export interface NeuVorgabe {
+  job_text?: string
+  job_url?: string
+  pfad_id?: string
+  titel?: string
+}
 
 /** Eine Meldung mit Ursache und Tipp – damit klar ist, was passiert ist und was man tun kann. */
 interface Meldung {
@@ -93,12 +102,17 @@ export function NeueBewerbungPage() {
   const { session } = useAuth()
   const userId = session?.user.id
   const navigate = useNavigate()
+  const vorgabe = (useLocation().state ?? {}) as NeuVorgabe
 
   const [profilOk, setProfilOk] = useState<boolean | null>(null) // null = wird geprüft
   const [profilLadeFehler, setProfilLadeFehler] = useState(false)
-  const [quelle, setQuelle] = useState<Quelle>('text')
-  const [jobText, setJobText] = useState('')
-  const [jobUrl, setJobUrl] = useState('')
+  const [quelle, setQuelle] = useState<Quelle>(vorgabe.job_text || !vorgabe.job_url ? 'text' : 'url')
+  const [jobText, setJobText] = useState(vorgabe.job_text ?? '')
+  const [jobUrl, setJobUrl] = useState(vorgabe.job_url ?? '')
+  const [pfade, setPfade] = useState<Idee[]>([])
+  /** null = noch nichts gewählt. Dann gilt die Vorgabe aus der Stellensuche oder der einzige Pfad. */
+  const [pfadWahl, setPfadWahl] = useState<string | null>(null)
+  const pfadId = pfadWahl ?? vorgabe.pfad_id ?? (pfade.length === 1 ? pfade[0]!.id : '')
   const [pdfName, setPdfName] = useState('')
   const [liestPdf, setLiestPdf] = useState(false)
   const [hinweise, setHinweise] = useState('')
@@ -128,6 +142,16 @@ export function NeueBewerbungPage() {
       abgebrochen = true
     }
   }, [userId])
+
+  useEffect(() => {
+    let abgebrochen = false
+    ladePfade().then(({ pfade: geladen }) => {
+      if (!abgebrochen) setPfade(geladen)
+    })
+    return () => {
+      abgebrochen = true
+    }
+  }, [])
 
   // Sekundenzähler für die Fortschrittsanzeige, solange n8n arbeitet.
   useEffect(() => {
@@ -205,8 +229,11 @@ export function NeueBewerbungPage() {
     setMeldung(null)
     setDuplikat(null)
 
+    // Kommt der Text aus der Stellensuche, wandert der Link zur Anzeige mit in die Bewerbung.
+    const herkunft = quelle === 'text' && text === (vorgabe.job_text ?? '').trim() ? vorgabe.job_url : undefined
     const ergebnis = await erstelleBewerbung({
-      ...(text ? { job_text: text } : { job_url: url }),
+      ...(text ? { job_text: text, ...(herkunft ? { job_url: herkunft } : {}) } : { job_url: url }),
+      ...(pfadId && pfade.some((pfad) => pfad.id === pfadId) ? { pfad_id: pfadId } : {}),
       hinweise: hinweise.trim() || undefined,
       kreativitaet,
       trotz_duplikat: trotzDuplikat,
@@ -280,6 +307,12 @@ export function NeueBewerbungPage() {
 
       <fieldset id="stellenanzeige" disabled={laeuft} className="space-y-4 rounded-lg border border-gray-200 bg-white p-4">
         <legend className="px-1 font-medium">Stellenanzeige</legend>
+        {vorgabe.titel && (
+          <p className="rounded-md bg-petrol-hell/60 px-3 py-2 text-sm">
+            Aus der Stellensuche übernommen: <span className="font-medium">{vorgabe.titel}</span>. Prüf den Text, bevor du
+            startest.
+          </p>
+        )}
 
         <div className="flex gap-1 border-b border-gray-200" role="tablist">
           {(
@@ -374,6 +407,21 @@ export function NeueBewerbungPage() {
 
       <fieldset disabled={laeuft} className="space-y-4 rounded-lg border border-gray-200 bg-white p-4">
         <legend className="px-1 font-medium">Wünsche</legend>
+        {pfade.length > 0 && (
+          <Eingabefeld
+            label="Zu welchem Pfad gehört diese Bewerbung?"
+            hinweis="Damit zählt ihr Ergebnis im Karrierecoach auf den richtigen Pfad. Du kannst das später an der Bewerbung ändern."
+          >
+            <select className={eingabeKlassen} value={pfadId} onChange={(e) => setPfadWahl(e.target.value)}>
+              <option value="">Kein Pfad</option>
+              {pfade.map((pfad) => (
+                <option key={pfad.id} value={pfad.id}>
+                  {pfad.titel}
+                </option>
+              ))}
+            </select>
+          </Eingabefeld>
+        )}
         <Eingabefeld
           label="Hinweise fürs Anschreiben (optional)"
           hinweis="Z. B. „Umzug nach Leipzig erwähnen“, „frühester Start 1. März“, „Projekt X betonen“."

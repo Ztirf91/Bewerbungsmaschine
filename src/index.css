@@ -215,21 +215,22 @@ body {
 }
 
 /*
- * Lebenslauf. Grundform = Vorlage „Klassisch“: Name in dem Blau der Brief-Fußzeile, Stationen mit Datum rechts.
+ * Lebenslauf. Grundform = Vorlage „Klassisch“.
  * Die anderen Vorlagen (cv-modern, cv-zweispaltig, cv-elegant, cv-zeitleiste) überschreiben nur, was abweicht.
  * print-color-adjust: Farbflächen (Kopfband, Seitenleiste) sollen auch im PDF erscheinen.
  */
 .cv-blatt {
   box-sizing: border-box;
   width: 210mm;
+  min-height: 297mm;
   margin: 0 auto;
-  padding: 16mm 18mm;
+  padding: 16mm 18mm 18mm;
   background: #fff;
-  color: #16201f;
+  color: #1a2423;
   font-family: Calibri, Carlito, Arial, sans-serif;
-  font-size: 11pt;
-  line-height: 1.3;
-  box-shadow: 0 2px 12px rgb(0 0 0 / 0.12);
+  font-size: 10.5pt;
+  line-height: 1.38;
+  box-shadow: 0 18px 40px rgb(22 32 31 / 0.14);
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
 }
@@ -240,20 +241,51 @@ body {
   margin: 0;
 }
 
-.cv-name {
-  font-size: 18pt;
+.cv-kopf {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8mm;
+}
+
+.cv-kopf-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.cv-kicker {
+  margin: 0 0 1.5mm;
+  font-size: 8.5pt;
   font-weight: 700;
-  color: #1f3864;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.cv-foto {
+  width: 30mm;
+  height: 30mm;
+  flex-shrink: 0;
+  object-fit: cover;
+  border-radius: 2mm;
+}
+
+.cv-name {
+  font-size: 24pt;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+  color: #1b365d;
 }
 
 .cv-kontakt {
-  margin-top: 1mm;
-  font-size: 10pt;
+  margin-top: 2.5mm;
+  font-size: 9.5pt;
+  color: #4b5563;
 }
 
 .cv-profil {
   font-size: 10.5pt;
-  line-height: 1.35;
+  line-height: 1.45;
 }
 
 .cv-leer {
@@ -262,31 +294,52 @@ body {
 }
 
 .cv-abschnitt {
-  margin-top: 5mm;
+  margin-top: 6.5mm;
 }
 
 .cv-abschnitt h2 {
-  margin-bottom: 2mm;
-  border-bottom: 0.6pt solid #1f3864;
-  padding-bottom: 0.6mm;
-  font-size: 12pt;
+  margin-bottom: 2.4mm;
+  border-bottom: 0.7pt solid #1b365d;
+  padding-bottom: 0.8mm;
+  font-size: 11pt;
   font-weight: 700;
-  color: #1f3864;
+  letter-spacing: 0.04em;
+  color: #1b365d;
+}
+
+.cv-klassisch {
+  padding-left: 20mm;
+  border-left: 3.2mm solid #1b365d;
+}
+
+.cv-klassisch .cv-kopf {
+  padding-bottom: 4mm;
+  border-bottom: 0.4pt solid #d7c4a3;
+}
+
+.cv-klassisch .cv-name {
+  font-family: Georgia, Cambria, 'Times New Roman', serif;
+  font-weight: 400;
+  letter-spacing: 0.01em;
 }
 
 .cv-klassisch .cv-profil-abschnitt {
-  margin-top: 4mm;
+  margin-top: 5mm;
 }
 
 .cv-klassisch .cv-profil-titel {
   display: none;
 }
 
+.cv-klassisch .cv-foto {
+  border: 0.6pt solid #d7c4a3;
+}
+
 .cv-station {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   column-gap: 8mm;
-  margin-bottom: 3mm;
+  margin-bottom: 3.4mm;
 }
 
 .cv-rolle {
@@ -294,84 +347,147 @@ body {
 }
 
 .cv-datum {
-  font-size: 10pt;
+  font-size: 9.5pt;
   white-space: nowrap;
+  color: #5b6470;
 }
 
 .cv-meta {
-  font-size: 10pt;
+  font-size: 9.5pt;
+  color: #5b6470;
 }
 
 .cv-blatt ul {
-  margin: 1mm 0 0 4.5mm;
+  margin: 1.2mm 0 0 4.5mm;
   padding: 0;
   list-style: disc;
 }
 
 .cv-blatt li {
-  margin: 0.4mm 0;
+  margin: 0.5mm 0;
 }
 
-.cv-blatt ul.cv-liste {
+.cv-blatt ul.cv-liste,
+.cv-blatt ul.cv-chips {
   margin: 0;
   list-style: none;
 }
 
-/* Modern: Kopf als Farbband über die ganze Breite */
+.cv-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.6mm;
+}
+
+.cv-chips li {
+  margin: 0;
+  border: 0.4pt solid #d5ddd9;
+  border-radius: 999px;
+  padding: 0.6mm 2.4mm;
+  font-size: 9pt;
+  background: #f7f5f1;
+}
+
+/* Studio: dunkler Kopf, Petrol und ein oranger Akzent */
+.cv-modern {
+  padding-top: 0;
+}
+
 .cv-modern .cv-kopf {
-  margin: -16mm -18mm 0;
-  padding: 12mm 18mm 7mm;
-  background: #1f6f6b;
+  margin: 0 -18mm 0;
+  padding: 14mm 18mm 9mm;
+  background: #123c3a;
+  color: #f4efe6;
+}
+
+.cv-modern .cv-kicker {
+  color: #e8792b;
 }
 
 .cv-modern .cv-name {
-  font-size: 22pt;
+  font-size: 26pt;
   color: #fff;
 }
 
 .cv-modern .cv-kontakt {
-  color: #e3f0ee;
+  color: #c9ddd9;
 }
 
-.cv-modern .cv-abschnitt h2,
-.cv-zweispaltig .cv-abschnitt h2 {
-  border-bottom: 0.6pt solid #a9d1ce;
-  font-size: 10.5pt;
-  letter-spacing: 0.08em;
+.cv-modern .cv-foto {
+  border-radius: 50%;
+  border: 1.2pt solid #e8792b;
+}
+
+.cv-modern .cv-abschnitt h2 {
+  border-bottom: 0;
+  padding-bottom: 0;
+  font-size: 9.5pt;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
   color: #1f6f6b;
 }
 
-/* Zwei Spalten: Seitenleiste links in hellem Petrol */
+.cv-modern .cv-abschnitt h2::after {
+  content: '';
+  display: block;
+  width: 14mm;
+  height: 1.4pt;
+  margin-top: 1.2mm;
+  background: #e8792b;
+}
+
+.cv-modern .cv-chips li {
+  border-color: #cfe0dc;
+  background: #eef6f4;
+  color: #165451;
+}
+
+/* Atelier: dunkle Seitenleiste */
 .cv-zweispaltig {
   display: grid;
-  grid-template-columns: 62mm minmax(0, 1fr);
+  grid-template-columns: 64mm minmax(0, 1fr);
   min-height: 297mm;
   padding: 0;
 }
 
 .cv-seite {
-  padding: 16mm 7mm 16mm 10mm;
-  background: #e3f0ee;
+  padding: 16mm 8mm 16mm 10mm;
+  background: #143532;
+  color: #f4efe6;
+}
+
+.cv-zweispaltig .cv-foto {
+  display: block;
+  width: 34mm;
+  height: 34mm;
+  margin-bottom: 6mm;
+  border-radius: 50%;
+  border: 1.2pt solid #c9844a;
 }
 
 .cv-haupt {
-  padding: 16mm 14mm 16mm 9mm;
+  padding: 16mm 14mm 16mm 10mm;
+  background: #fff;
+}
+
+.cv-zweispaltig .cv-kicker {
+  color: #c9844a;
 }
 
 .cv-zweispaltig .cv-name {
-  font-size: 18pt;
-  line-height: 1.15;
-  color: #165451;
+  font-size: 20pt;
+  line-height: 1.12;
+  color: #fff;
 }
 
 .cv-zweispaltig .cv-kontakt {
-  margin-top: 3mm;
-  font-size: 9.5pt;
+  margin-top: 4mm;
+  font-size: 9pt;
+  color: #d5e4e1;
 }
 
 .cv-zweispaltig .cv-kontakt li {
-  margin: 0.8mm 0;
+  margin: 1.2mm 0;
   overflow-wrap: anywhere;
 }
 
@@ -380,40 +496,83 @@ body {
 }
 
 .cv-zweispaltig .cv-seite .cv-abschnitt {
-  margin-top: 7mm;
+  margin-top: 8mm;
+}
+
+.cv-zweispaltig .cv-seite .cv-abschnitt h2 {
+  border-bottom: 0.4pt solid rgb(201 132 74 / 0.55);
+  font-size: 8.5pt;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #c9844a;
 }
 
 .cv-zweispaltig .cv-seite .cv-liste {
-  font-size: 10pt;
+  font-size: 9.5pt;
 }
 
-/* Elegant: Serifenschrift, alles Wichtige mittig */
+.cv-zweispaltig .cv-haupt .cv-abschnitt h2 {
+  border-bottom: 0.6pt solid #d7c4a3;
+  font-size: 9.5pt;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #143532;
+}
+
+/* Journal: Serifen, mittig, viel Luft */
 .cv-elegant {
+  padding: 18mm 20mm;
+  background: #fcfaf6;
   font-family: Cambria, Georgia, 'Times New Roman', serif;
   font-size: 10.5pt;
 }
 
 .cv-elegant .cv-kopf {
+  flex-direction: column-reverse;
+  align-items: center;
   text-align: center;
+  padding-bottom: 5mm;
 }
 
 .cv-elegant .cv-name {
-  font-size: 22pt;
+  font-size: 28pt;
   font-weight: 400;
-  letter-spacing: 0.06em;
-  color: #7a2e2e;
+  letter-spacing: 0.08em;
+  color: #6b2d3c;
+}
+
+.cv-elegant .cv-kontakt {
+  margin-top: 3mm;
+  letter-spacing: 0.04em;
+}
+
+.cv-elegant .cv-foto {
+  margin-bottom: 4mm;
+  border-radius: 50%;
+  border: 0.8pt solid #6b2d3c;
 }
 
 .cv-elegant .cv-abschnitt h2 {
-  border-top: 0.5pt solid #d6c4b5;
+  border-top: 0;
   border-bottom: 0;
-  padding-top: 1.5mm;
-  font-size: 12.5pt;
+  padding-top: 0;
+  font-size: 11pt;
   font-weight: 400;
   font-variant: small-caps;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.18em;
   text-align: center;
-  color: #7a2e2e;
+  color: #6b2d3c;
+}
+
+.cv-elegant .cv-abschnitt h2::before,
+.cv-elegant .cv-abschnitt h2::after {
+  content: '';
+  display: inline-block;
+  width: 12mm;
+  height: 0.4pt;
+  margin: 0 3mm 1.2mm;
+  background: #c9b3a4;
+  vertical-align: middle;
 }
 
 .cv-elegant .cv-profil {
@@ -421,28 +580,80 @@ body {
   font-style: italic;
 }
 
-/* Zeitleiste: Datum in eigener Spalte links, schlicht in Grau */
+.cv-elegant .cv-chips {
+  justify-content: center;
+}
+
+.cv-elegant .cv-chips li {
+  border-color: #e4d5cc;
+  background: #fff;
+}
+
+/* Achse: Zeitachse mit Punkten */
+.cv-zeitleiste {
+  padding-left: 16mm;
+}
+
 .cv-zeitleiste .cv-name {
-  font-size: 20pt;
-  color: #111;
+  font-size: 24pt;
+  color: #143532;
+}
+
+.cv-zeitleiste .cv-kopf {
+  padding-bottom: 4mm;
+  border-bottom: 1.6pt solid #1f4e4b;
 }
 
 .cv-zeitleiste .cv-abschnitt h2 {
-  border-bottom: 0.5pt solid #bbb;
-  font-size: 10pt;
-  letter-spacing: 0.12em;
+  border-bottom: 0;
+  font-size: 9.5pt;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: #555;
+  color: #1f4e4b;
 }
 
 .cv-zeitleiste .cv-station {
-  grid-template-columns: 30mm minmax(0, 1fr);
-  column-gap: 5mm;
+  position: relative;
+  grid-template-columns: 28mm minmax(0, 1fr);
+  column-gap: 7mm;
+  padding-bottom: 1mm;
+}
+
+.cv-zeitleiste .cv-station::before {
+  content: '';
+  position: absolute;
+  top: 1.6mm;
+  left: 28.8mm;
+  width: 2.4mm;
+  height: 2.4mm;
+  border: 0.7pt solid #1f4e4b;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.cv-zeitleiste .cv-station::after {
+  content: '';
+  position: absolute;
+  top: 4.4mm;
+  bottom: -2mm;
+  left: 29.8mm;
+  width: 0.5pt;
+  background: #b7c9c6;
+}
+
+.cv-zeitleiste .cv-abschnitt .cv-station:last-child::after {
+  display: none;
 }
 
 .cv-zeitleiste .cv-datum {
   order: -1;
-  color: #666;
+  padding-top: 0.4mm;
+  font-weight: 700;
+  color: #1f4e4b;
+}
+
+.cv-zeitleiste .cv-inhalt {
+  padding-left: 5mm;
 }
 
 @media print {
@@ -469,4 +680,36 @@ body {
   .cv-leer {
     display: none;
   }
+}
+
+/* Vorschau der Lebenslauf-Vorlagen auf der Seite: A4 so groß wie möglich, ohne die Seite zu sprengen. */
+.cv-vorschau {
+  overflow: auto;
+  max-height: 52rem;
+  border: 1px solid rgb(31 111 107 / 0.12);
+  border-radius: 1.25rem;
+  background:
+    radial-gradient(circle at top, rgb(255 255 255 / 0.7), transparent 42%),
+    linear-gradient(180deg, #efe4d4 0%, #e4d5c2 100%);
+  padding: 1.25rem 1rem 1.5rem;
+  container-type: inline-size;
+}
+
+.cv-vorschau .cv-blatt {
+  zoom: min(0.94, calc((100cqi - 0.5rem) / 210mm));
+  margin: 0 auto;
+}
+
+/* Kleine echte Blätter in der Formatauswahl, oben angeschnitten. */
+.cv-karte-vorschau {
+  height: 10.5rem;
+  overflow: hidden;
+  background: #efe8dc;
+  pointer-events: none;
+}
+
+.cv-karte-vorschau .cv-blatt {
+  zoom: 0.2;
+  min-height: 297mm;
+  box-shadow: none;
 }

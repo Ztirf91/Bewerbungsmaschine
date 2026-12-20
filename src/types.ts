@@ -69,6 +69,10 @@ export interface Rueckmeldung {
   notizen: string | null
   naechster_schritt: string | null
   aktualisiert_am: string
+  /** Fehlen, solange die Migration 20261218_pfade_stellen_gespraech.sql nicht gelaufen ist. */
+  pfad_id?: string | null
+  passung?: string | null
+  nachbereitung?: Nachbereitung | null
 }
 
 /** Eine Bewerbung, soweit die Gesprächsvorbereitung sie braucht. */
@@ -83,7 +87,73 @@ export interface GespraechKurz {
   job_text: string | null
   anschreiben: string | null
   eckdaten: Record<string, unknown> | null
+  /** Fehlen, solange die Migration 20261218_pfade_stellen_gespraech.sql nicht gelaufen ist. */
+  uebung?: Uebung | null
+  nachbereitung?: Nachbereitung | null
 }
+
+// ---------- Gespräch üben ----------
+
+export const FRAGE_ARTEN = ['einstieg', 'fachlich', 'verhalten', 'luecke', 'motivation', 'rahmen'] as const
+export type FrageArt = (typeof FRAGE_ARTEN)[number]
+
+export interface UebungFrage {
+  id: string
+  frage: string
+  art: FrageArt
+  /** Worauf es bei der Antwort ankommt. Wird erst nach der eigenen Antwort gezeigt. */
+  worauf: string
+}
+
+export interface UebungRueckmeldung {
+  gut: string[]
+  fehlt: string[]
+  besser: string
+  /** Titel einer Beispielgeschichte aus der eigenen Sammlung, die hier passen würde. Sonst leer. */
+  geschichte: string
+}
+
+export interface UebungAntwort {
+  frage_id: string
+  antwort: string
+  rueckmeldung: UebungRueckmeldung | null
+  am: string
+}
+
+/** Das Probegespräch zu einer Bewerbung. Liegt in `bewerbungen.uebung`. */
+export interface Uebung {
+  erstellt_am: string
+  fragen: UebungFrage[]
+  antworten: UebungAntwort[]
+}
+
+export const EINDRUCK_WERTE = ['gut', 'gemischt', 'schlecht'] as const
+export type Eindruck = (typeof EINDRUCK_WERTE)[number]
+
+/** Was nach dem echten Gespräch festgehalten wird. Liegt in `bewerbungen.nachbereitung` und fließt in die Pfad-Prüfung. */
+export interface Nachbereitung {
+  am: string
+  eindruck: Eindruck | ''
+  fragen: string
+  schwierig: string
+  gelernt: string
+}
+
+/** Eine Zeile der Tabelle `geschichten`: ein Erlebnis, das sich in vielen Gesprächen erzählen lässt. */
+export interface Geschichte {
+  id: string
+  user_id: string
+  erstellt_am: string
+  aktualisiert_am: string
+  titel: string
+  situation: string
+  aufgabe: string
+  handlung: string
+  ergebnis: string
+  themen: string[]
+}
+
+export type GeschichteEingabe = Pick<Geschichte, 'titel' | 'situation' | 'aufgabe' | 'handlung' | 'ergebnis' | 'themen'>
 
 /** Eine Zeile der Tabelle `bewerbungen` (ohne die Altlast nutzer_email). */
 export interface Bewerbung {
@@ -114,6 +184,10 @@ export interface Bewerbung {
   passungsplan: Passungsplan | null
   /** Lebenslauf für diese Stelle. Nur der Profiltext oben weicht von der Fassung im Menü ab. */
   lebenslauf_json: LebenslaufDokument | null
+  /** Zu welchem Pfad aus dem Karrierecoach die Bewerbung gehört. Fehlt vor der Migration 20261218. */
+  pfad_id?: string | null
+  uebung?: Uebung | null
+  nachbereitung?: Nachbereitung | null
 }
 
 /** Analyse aus n8n: Zuordnung Anforderungen ↔ Belege (Felder können fehlen, wenn die KI sie weglässt). */
@@ -143,6 +217,7 @@ export type BewerbungAenderung = Partial<
     | 'betreff'
     | 'anschreiben'
     | 'anschreiben_json'
+    | 'pfad_id'
   >
 >
 
@@ -162,6 +237,8 @@ export type BewerbungKurz = Pick<
 > & {
   /** „hoch“ | „mittel“ | „gering“ aus dem Passungsplan */
   passung: string | null
+  /** Fehlt vor der Migration 20261218. */
+  pfad_id?: string | null
 }
 
 /** Eine Zeile der Tabelle `bewerbungen_verlauf` (nur lesen, wird per Trigger geschrieben). */
@@ -185,6 +262,8 @@ export interface ErstellenAnfrage {
   hinweise?: string
   kreativitaet: Kreativitaet
   trotz_duplikat: boolean
+  /** Pfad aus dem Karrierecoach, zu dem die Bewerbung zählt. */
+  pfad_id?: string
 }
 
 export interface AnschreibenTeile {
@@ -309,6 +388,103 @@ export interface Idee {
   welt_satz: string
   /** Fehlt, solange die Migration 20261215 nicht gelaufen ist oder noch keine Karte erstellt wurde. */
   welt_karte?: WeltKarte | null
+  /** Gesetzt, sobald die Person sich auf diese Richtung als Pfad festgelegt hat. Sonst null. */
+  pfad_seit: string | null
+  pfad_haupt: boolean
+  /** „Ich glaube, das passt, weil …“ */
+  hypothese: string
+  /** Ein günstiger Versuch, der die Hypothese prüft. */
+  test: string
+  /** Woran die Person merkt, dass der Pfad nicht trägt. */
+  abbruch: string
+  /** Datum als 'YYYY-MM-DD', an dem der Pfad wieder angesehen wird. */
+  pruefen_am: string | null
+  pruefungen: PfadPruefung[]
+  /** Berufsbezeichnungen für die Stellensuche. */
+  suchbegriffe: string[]
+  /** Die Strategie: Etappen zwischen Punkt A und dem Stern, in der Reihenfolge, in der sie anstehen. */
+  etappen: Etappe[]
+  /** Der Absatz oben auf dem Lebenslauf, zugeschnitten auf dieses Ziel. Leer = der allgemeine Absatz gilt. */
+  profiltext: string
+}
+
+/** Ein Abschnitt des Wegs zum Stern. */
+export interface Etappe {
+  id: string
+  text: string
+  erledigt: boolean
+}
+
+export const ETAPPEN_MAX = 7
+
+/** Richtwert: Drei Pfade lassen sich gut gleichzeitig verfolgen. Eins reicht, mehr ist erlaubt. */
+export const PFAD_RICHTWERT = 3
+/** Technische Obergrenze, die auch die Datenbank durchsetzt. */
+export const PFAD_GRENZE = 6
+
+/** Ein Ziel, das der Coach im Gespräch vorschlägt: Richtung, Stern, Strecke und die Etappen dorthin. */
+export interface ZielVorschlag extends IdeeEntwurf {
+  etappen: string[]
+}
+
+export interface StrategieAnfrage {
+  idee: Pick<Idee, 'titel' | 'a_satz' | 'stern_satz' | 'strecke' | 'weil' | 'welt_satz' | 'hypothese'>
+  rahmen: { ort: string; zeit: Zeit | ''; geld: Geld | '' }
+  staerken: string[]
+  etappen_bisher: { text: string; erledigt: boolean }[]
+  merkzettel: string
+}
+
+/** Abstand zwischen zwei Pfad-Prüfungen in Tagen. */
+export const PRUEF_ABSTAND_TAGE = 28
+
+export const PFAD_ENTSCHEIDUNGEN = ['weiter', 'anpassen', 'beenden'] as const
+export type PfadEntscheidung = (typeof PFAD_ENTSCHEIDUNGEN)[number]
+
+/** Eine abgeschlossene Pfad-Prüfung. Die Entscheidung trifft die Person, nicht die KI. */
+export interface PfadPruefung {
+  am: string
+  entscheidung: PfadEntscheidung
+  notiz: string
+}
+
+/** Felder, die die Person an einem Pfad pflegt. */
+export type PfadAenderung = Partial<
+  Pick<Idee, 'hypothese' | 'test' | 'abbruch' | 'pruefen_am' | 'suchbegriffe' | 'etappen' | 'profiltext'>
+>
+
+export interface PfadVorschlagAnfrage {
+  idee: Pick<Idee, 'titel' | 'a_satz' | 'stern_satz' | 'strecke' | 'weil' | 'welt_satz' | 'naechster_blick'>
+  bild: { bereich: BildBereich; text: string }[]
+  /** Offene Fragen und Tests aus der Weltkarte, falls es eine gibt. */
+  unklar: { frage: string; test: string }[]
+}
+
+export interface PfadVorschlagErfolg {
+  hypothese: string
+  test: string
+  abbruch: string
+}
+
+export interface PfadPruefungAnfrage {
+  pfad: Pick<Idee, 'titel' | 'stern_satz' | 'hypothese' | 'test' | 'abbruch'> & { seit: string }
+  bewerbungen: {
+    firma: string
+    stelle: string
+    status: string
+    passung: string
+    notizen: string
+    nachbereitung: string
+  }[]
+  fruehere_pruefungen: PfadPruefung[]
+}
+
+export interface PfadPruefungErfolg {
+  lesart: string
+  muster: string[]
+  empfehlung: PfadEntscheidung
+  begruendung: string
+  naechster_schritt: string
 }
 
 /** Felder, die die Person an einer Karte ändern darf, plus der Status der Karte. */
@@ -323,14 +499,18 @@ export interface IdeeEntwurf {
   weil: string
   naechster_blick: string
   welt_satz: string
+  /** Etappen von Punkt A zum Stern, falls die KI sie mitliefert. */
+  etappen?: string[]
 }
 
 export interface SitzungAnfrage {
   rahmen: typeof RAHMEN
   du: DuEingabe
   welt_notizen?: string
+  /** Was der Coach sich aus dem offenen Gespräch gemerkt hat. */
+  merkzettel?: string
   /** Bestätigte und belegte Punkte aus dem Bild von dir. Fehlt, wenn es noch keine gibt. */
-  bild?: { bereich: BildBereich; text: string }[]
+  bild?: { bereich: BildBereich; text: string; regal?: Regal; herkunft?: Herkunft }[]
 }
 
 // ---------- Karrierecoach: KI als Denkpartner ----------
@@ -343,6 +523,21 @@ export type BildBereich = (typeof BILD_BEREICHE)[number]
 export type BildArt = 'belegt' | 'vermutung'
 export type BildUrteil = 'offen' | 'stimmt' | 'stimmt_nicht' | 'korrigiert'
 
+/** Die fünf Lebensbereiche, aus denen Wünsche an die Arbeit kommen (nach Tim Urban, in eigenen Worten). */
+export const ARME = ['persoenlich', 'sozial', 'lebensstil', 'moralisch', 'praktisch'] as const
+export type Arm = (typeof ARME)[number]
+
+/** Rangfolge der Wünsche: vom Unverhandelbaren bis zu dem, was bewusst wegfällt. */
+export const REGALE = ['unverhandelbar', 'oben', 'mitte', 'unten', 'weg'] as const
+export type Regal = (typeof REGALE)[number]
+
+/** So viele Wünsche dürfen unverhandelbar sein. Mehr heißt, dass keiner es wirklich ist. */
+export const UNVERHANDELBAR_MAX = 3
+
+/** Wessen Wunsch das ist: der eigene oder einer, den Eltern, Umfeld oder Gewohnheit mitgegeben haben. */
+export const HERKUNFT_WERTE = ['meins', 'uebernommen', 'unklar'] as const
+export type Herkunft = (typeof HERKUNFT_WERTE)[number]
+
 export interface BildPunkt {
   id: string
   bereich: BildBereich
@@ -352,6 +547,23 @@ export interface BildPunkt {
   art: BildArt
   urteil: BildUrteil
   seit: string
+  /** Die drei folgenden Felder gehören zum freiwilligen Tiefgang. Ohne ihn fehlen sie. */
+  arm?: Arm
+  regal?: Regal
+  herkunft?: Herkunft
+}
+
+/** Was die Person im Tiefgang an einem Punkt einstellt. Ein leerer String nimmt die Einordnung zurück. */
+export type PunktEinordnung = { arm?: Arm | ''; regal?: Regal | ''; herkunft?: Herkunft | '' }
+
+export interface KonflikteAnfrage {
+  wuensche: { text: string; regal: Regal; arm: Arm | ''; herkunft: Herkunft | '' }[]
+  rahmen: { zeit: Zeit | ''; geld: Geld | '' }
+}
+
+export interface KonflikteErfolg {
+  konflikte: { a: string; b: string; warum: string; frage: string }[]
+  hinweis: string
 }
 
 export interface BildFrage {
@@ -372,6 +584,8 @@ export interface BildPunktEntwurf {
   text: string
   beleg: string
   art: BildArt
+  /** Lebensbereich, falls die KI den Punkt als Wunsch einordnet. */
+  arm?: Arm
 }
 
 export interface BildAnfrage {
@@ -384,6 +598,8 @@ export interface BildAnfrage {
   punkte: { id: string; bereich: BildBereich; text: string; art: BildArt; urteil: BildUrteil }[]
   gespraech: { frage: string; antwort: string }[]
   antwort?: { frage: string; antwort: string }
+  /** Lebensbereiche, zu denen noch kein Wunsch im Bild steht. Nur gesetzt, wenn die Person den Tiefgang nutzt. */
+  arme_offen?: Arm[]
 }
 
 export interface BildErfolg {
@@ -414,7 +630,68 @@ export interface WeltKarteAnfrage {
   karte_bisher: WeltKarteErfolg | null
 }
 
+// ---------- Karrierecoach: offenes Gespräch ----------
+
+export interface CoachNachricht {
+  rolle: 'du' | 'coach'
+  text: string
+  am: string
+  /** Ein Ziel, das der Coach mit dieser Nachricht vorschlägt. */
+  ziel?: ZielVorschlag
+  /** true, sobald die Person das vorgeschlagene Ziel in den Zielpool gelegt hat. */
+  ziel_uebernommen?: boolean
+}
+
+/** Eine Zeile der Tabelle `coach_gespraech`. Der Merkzettel ist das Gedächtnis des Coachs. */
+export interface CoachGespraech {
+  aktualisiert_am: string | null
+  verlauf: CoachNachricht[]
+  merkzettel: string
+}
+
+/** Was der Coach bei jeder Nachricht über die Person weiß. Alles kommt aus dem, was schon gespeichert ist. */
+export interface GespraechAnfrage {
+  nachricht: string
+  verlauf: CoachNachricht[]
+  merkzettel: string
+  erfahrung: string
+  rahmen: Omit<DuEingabe, 'erfahrung'>
+  punkte: { bereich: BildBereich; text: string; urteil: BildUrteil; regal?: Regal; herkunft?: Herkunft }[]
+  ziele: {
+    titel: string
+    stand: 'hauptpfad' | 'pfad' | 'zielpool' | 'vorschlag'
+    stern_satz: string
+    hypothese: string
+    gelernt: string
+    strecke: Strecke
+    /** Die Strategie zum Ziel. Erledigte Etappen beginnen mit „[erledigt]“. */
+    etappen: string[]
+  }[]
+  welt_notizen: string
+  rueckmeldungen: { firma: string; stelle: string; status: string; notizen: string }[]
+}
+
+export interface GespraechErfolg {
+  antwort: string
+  neue_punkte: BildPunktEntwurf[]
+  merkzettel: string
+  ziel_vorschlag: ZielVorschlag | null
+}
+
 export interface SitzungErfolg {
   welt: { text: string; offen: string }
   ideen: IdeeEntwurf[]
+}
+
+/** Eine Zeile der Tabelle `ki_nutzung`: ein KI-Aufruf mit Tokens und geschätzten Kosten. */
+export interface KiNutzung {
+  id: string
+  user_id: string
+  email: string | null
+  erstellt_am: string
+  pfad: string
+  modell: string
+  tokens_ein: number
+  tokens_aus: number
+  kosten_usd: number
 }

@@ -9,3 +9,14 @@ verify_jwt = true
 
 [functions.coach]
 verify_jwt = true
+
+[functions.stellen]
+verify_jwt = true
+
+[functions.gespraech]
+verify_jwt = true
+
+# Ohne Gateway-Prüfung: Der Link aus der Freigabe-Mail kommt ohne Login. Die Function prüft selbst
+# (Login-Token bei melden, Unterschrift im Link bei entscheiden).
+[functions.zugang]
+verify_jwt = false

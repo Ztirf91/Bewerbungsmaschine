@@ -5,16 +5,19 @@ import { zeitraum } from '../lib/lebenslauf'
 /**
  * Dieselbe Anordnung für die Vorschau, den Druck und sinngemäß die Word-Datei.
  * Die Vorlage setzt nur eine Klasse; Farben, Schrift und Spalten stehen in index.css (cv-…).
- * „Zwei Spalten“ ordnet die Abschnitte zusätzlich in Seitenleiste und Hauptteil.
+ * „Atelier“ ordnet die Abschnitte zusätzlich in Seitenleiste und Hauptteil.
  */
 export function LebenslaufBlatt({
   name,
   kontakt,
   dokument,
+  fotoUrl,
 }: {
   name: string
   kontakt: string
   dokument: LebenslaufDokument
+  /** Vorschau-Adresse des Profilfotos. Ohne Foto bleibt der Kopf wie bisher. */
+  fotoUrl?: string | null
 }) {
   const vorlage = dokument.vorlage ?? 'klassisch'
   const kontaktTeile = kontakt
@@ -39,7 +42,7 @@ export function LebenslaufBlatt({
       {dokument.stationen.map((station, index) => (
         <Station
           key={index}
-          titel={[station.rolle, station.arbeitgeber].filter(Boolean).join(', ')}
+          titel={[station.rolle, station.arbeitgeber].filter(Boolean).join(' · ')}
           datum={zeitraum(station.von, station.bis)}
           ort={station.ort}
         >
@@ -61,7 +64,7 @@ export function LebenslaufBlatt({
       {dokument.ausbildung.map((eintrag, index) => (
         <Station
           key={index}
-          titel={[eintrag.abschluss, eintrag.stelle].filter(Boolean).join(', ')}
+          titel={[eintrag.abschluss, eintrag.stelle].filter(Boolean).join(' · ')}
           datum={zeitraum(eintrag.von, eintrag.bis)}
           ort={eintrag.ort}
         />
@@ -69,10 +72,14 @@ export function LebenslaufBlatt({
     </section>
   )
 
+  const foto = fotoUrl ? <img src={fotoUrl} alt="" className="cv-foto" /> : null
+
   if (vorlage === 'zweispaltig') {
     return (
       <article className="cv-blatt cv-zweispaltig">
         <aside className="cv-seite">
+          {foto}
+          <p className="cv-kicker">Lebenslauf</p>
           <h1 className="cv-name">{name || 'Lebenslauf'}</h1>
           {kontaktTeile.length > 0 && (
             <ul className="cv-liste cv-kontakt">
@@ -96,8 +103,12 @@ export function LebenslaufBlatt({
   return (
     <article className={`cv-blatt cv-${vorlage}`}>
       <header className="cv-kopf">
-        <h1 className="cv-name">{name || 'Lebenslauf'}</h1>
-        {kontakt && <p className="cv-kontakt">{kontakt}</p>}
+        <div className="cv-kopf-text">
+          {vorlage === 'modern' && <p className="cv-kicker">Lebenslauf</p>}
+          <h1 className="cv-name">{name || 'Lebenslauf'}</h1>
+          {kontakt && <p className="cv-kontakt">{kontakt}</p>}
+        </div>
+        {foto}
       </header>
       {profil}
       {erfahrung}
@@ -105,13 +116,13 @@ export function LebenslaufBlatt({
       {dokument.kenntnisse.length > 0 && (
         <section className="cv-abschnitt">
           <h2>Kenntnisse</h2>
-          <p>{dokument.kenntnisse.join(' · ')}</p>
+          <Chips eintraege={dokument.kenntnisse} />
         </section>
       )}
       {dokument.sprachen.length > 0 && (
         <section className="cv-abschnitt">
           <h2>Sprachen</h2>
-          <p>{dokument.sprachen.join(' · ')}</p>
+          <Chips eintraege={dokument.sprachen} />
         </section>
       )}
     </article>
@@ -142,5 +153,15 @@ function Liste({ titel, eintraege }: { titel: string; eintraege: string[] }) {
         ))}
       </ul>
     </section>
+  )
+}
+
+function Chips({ eintraege }: { eintraege: string[] }) {
+  return (
+    <ul className="cv-chips">
+      {eintraege.map((eintrag) => (
+        <li key={eintrag}>{eintrag}</li>
+      ))}
+    </ul>
   )
 }

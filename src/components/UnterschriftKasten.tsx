@@ -88,9 +88,9 @@ export function UnterschriftKasten({ userId }: { userId: string }) {
   }
 
   return (
-    <section id="unterschrift" className="space-y-4 rounded-lg border border-gray-200 bg-white p-4" aria-labelledby="unterschrift-titel">
+    <section id="unterschrift" className="space-y-4 rounded-2xl border border-petrol/10 bg-white p-4 sm:p-5" aria-labelledby="unterschrift-titel">
       <div>
-        <h2 id="unterschrift-titel" className="font-medium">
+        <h2 id="unterschrift-titel" className="font-titel text-2xl text-tinte">
           Unterschrift
         </h2>
         <p className="mt-1 text-sm text-gray-600">

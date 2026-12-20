@@ -4,6 +4,7 @@ import { useAuth } from '../auth/AuthContext'
 import { LebenslaufBlatt } from '../components/LebenslaufBlatt'
 import { dateiname } from '../lib/brief'
 import { alsLebenslauf, lebenslaufKontakt } from '../lib/lebenslauf'
+import { useProfilfoto } from '../lib/useProfilfoto'
 import { ladeBewerbung, ladeProfil } from '../lib/supabase'
 import type { LebenslaufDokument } from '../types'
 
@@ -16,6 +17,7 @@ export function BewerbungLebenslaufDruckPage() {
   const [kontakt, setKontakt] = useState('')
   const [dokument, setDokument] = useState<LebenslaufDokument | null>(null)
   const [fehler, setFehler] = useState<string | null>(null)
+  const foto = useProfilfoto(userId)
 
   useEffect(() => {
     if (!id || !userId) return
@@ -38,10 +40,10 @@ export function BewerbungLebenslaufDruckPage() {
   }, [id, userId])
 
   useEffect(() => {
-    if (!dokument) return
+    if (!dokument || !foto.geladen) return
     const timer = setTimeout(() => window.print(), 400)
     return () => clearTimeout(timer)
-  }, [dokument])
+  }, [dokument, foto.geladen])
 
   if (fehler) return <p className="p-8">{fehler}</p>
   if (!dokument) return <p className="p-8 text-gray-600">Lebenslauf wird vorbereitet …</p>
@@ -61,7 +63,7 @@ export function BewerbungLebenslaufDruckPage() {
           Drucken / als PDF speichern
         </button>
       </div>
-      <LebenslaufBlatt name={name} kontakt={kontakt} dokument={dokument} />
+      <LebenslaufBlatt name={name} kontakt={kontakt} dokument={dokument} fotoUrl={foto.url} />
     </div>
   )
 }

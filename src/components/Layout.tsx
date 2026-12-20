@@ -1,5 +1,4 @@
-import { NavLink, Outlet } from 'react-router'
-import { useAuth } from '../auth/AuthContext'
+import { NavLink, Outlet, useLocation } from 'react-router'
 import { abmelden } from '../lib/supabase'
 import { MaschinenPanel } from '../maschine/MaschinenPanel'
 import { MaschinenProvider } from '../maschine/MaschinenProvider'
@@ -11,6 +10,7 @@ const navigation = [
   { to: '/gespraech', label: 'Bewerbungsgespräch-Vorbereitung', end: false },
   { to: '/neu', label: 'Neue Bewerbung', end: false },
   { to: '/', label: 'Tracker', end: true },
+  { to: '/nutzung', label: 'Nutzung', end: false },
 ]
 
 function linkKlassen({ isActive }: { isActive: boolean }) {
@@ -28,11 +28,7 @@ function linkKlassen({ isActive }: { isActive: boolean }) {
  * sonst würde er dort ein Drittel des Bildschirms dauerhaft verdecken.
  */
 export function Layout() {
-  const { istAdmin } = useAuth()
-  const menue = istAdmin
-    ? [...navigation, { to: '/freigaben', label: 'Freigaben', end: false }]
-    : navigation
-
+  const lebenslaufSeite = useLocation().pathname.startsWith('/lebenslauf')
   return (
     <MaschinenProvider>
       <div className="min-h-screen bg-papier text-tinte">
@@ -41,7 +37,7 @@ export function Layout() {
           <div className="mx-auto grid max-w-[1800px] grid-cols-1 items-center gap-2 px-4 py-3 md:grid-cols-[7rem_minmax(0,1fr)_7rem] lg:px-6">
             <span className="hidden md:block" aria-hidden="true" />
             <nav className="flex flex-wrap justify-center gap-1">
-              {menue.map((eintrag) => (
+              {navigation.map((eintrag) => (
                 <NavLink key={eintrag.to} to={eintrag.to} end={eintrag.end} className={linkKlassen}>
                   {eintrag.label}
                 </NavLink>
@@ -69,7 +65,7 @@ export function Layout() {
         </section>
 
         {/* Darunter die Felder */}
-        <main className="mx-auto max-w-5xl px-4 pt-2 pb-10 lg:px-6">
+        <main className={`mx-auto px-4 pt-2 pb-10 lg:px-6 ${lebenslaufSeite ? 'max-w-6xl' : 'max-w-5xl'}`}>
           <div className="rounded-2xl border border-petrol/10 bg-white/80 p-4 text-gray-900 shadow-lg shadow-petrol/5 sm:p-6">
             <Outlet />
           </div>

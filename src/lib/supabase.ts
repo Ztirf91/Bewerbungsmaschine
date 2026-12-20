@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js'
+import { createClient, type PostgrestError } from '@supabase/supabase-js'
 import type {
   Bewerbung,
   BewerbungAenderung,
@@ -10,6 +10,7 @@ import type {
   Profil,
   ProfilEingabe,
   VerlaufEintrag,
+  KiNutzung,
 } from '../types'
 
 // Vite stellt nur Variablen mit dem Präfix VITE_ im Browser bereit.
@@ -25,15 +26,47 @@ if (!supabaseUrl || !supabaseAnonKey) {
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey)
 
-/** Schickt einen Login-Link an die E-Mail-Adresse. */
+/** Schickt einen Login-Link an die E-Mail-Adresse. Bleibt für Konten ohne Passwort. */
 export async function sendeMagicLink(email: string) {
   const { error } = await supabase.auth.signInWithOtp({
     email,
     options: {
-      // Nach dem Klick auf den Link landet man wieder in dieser App.
       emailRedirectTo: window.location.origin,
     },
   })
+  return { error }
+}
+
+/** Anmeldung mit dem Passwort, das die Person selbst gesetzt hat. */
+export async function anmeldenMitPasswort(email: string, passwort: string) {
+  const { error } = await supabase.auth.signInWithPassword({ email, password: passwort })
+  return { error }
+}
+
+/**
+ * Legt ein Konto mit eigenem Passwort an. Die Freigabe bleibt einmalig:
+ * Danach reicht dieses Passwort, ohne neuen Link und ohne zweite Freigabe.
+ */
+export async function registrierenMitPasswort(email: string, passwort: string) {
+  const { data, error } = await supabase.auth.signUp({
+    email,
+    password: passwort,
+    options: { emailRedirectTo: window.location.origin },
+  })
+  return { data, error }
+}
+
+/** Schickt eine Mail zum Festlegen oder Zurücksetzen des Passworts. */
+export async function sendePasswortLink(email: string) {
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: `${window.location.origin}/passwort-neu`,
+  })
+  return { error }
+}
+
+/** Setzt das Passwort der aktuell eingeloggten Person, auch nach dem Link aus der Mail. */
+export async function setzePasswort(passwort: string) {
+  const { error } = await supabase.auth.updateUser({ password: passwort })
   return { error }
 }
 
@@ -97,22 +130,82 @@ export async function loescheUnterschrift(userId: string) {
   return { error }
 }
 
+// ---------- Profilfoto (Supabase Storage) ----------
+// Privater Bucket „profilfotos“, je Person ein Ordner mit der user_id (siehe supabase/migrations/20261220_profilfoto.sql).
+
+const FOTO_BUCKET = 'profilfotos'
+const fotoPfad = (userId: string) => `${userId}/foto.jpg`
+
+/** Lädt das eigene Profilfoto. `bild` ist null, wenn noch keins hinterlegt ist. */
+export async function ladeProfilfoto(userId: string) {
+  const { data, error } = await supabase.storage.from(FOTO_BUCKET).download(fotoPfad(userId))
+  if (error && /not.?found|bucket/i.test(error.message)) return { bild: null, error: /bucket/i.test(error.message) ? error : null }
+  return { bild: data, error }
+}
+
+export async function speichereProfilfoto(userId: string, bild: Blob) {
+  const { error } = await supabase.storage
+    .from(FOTO_BUCKET)
+    .upload(fotoPfad(userId), bild, { upsert: true, contentType: 'image/jpeg', cacheControl: '0' })
+  return { error }
+}
+
+export async function loescheProfilfoto(userId: string) {
+  const { error } = await supabase.storage.from(FOTO_BUCKET).remove([fotoPfad(userId)])
+  return { error }
+}
+
 // ---------- Bewerbungen ----------
 
 const TRACKER_SPALTEN =
   // passung:passungsplan->>passung holt nur dieses eine Feld aus dem JSON – nicht den ganzen Passungsplan.
   'id, erstellt_am, firma, stelle, ort, bewerbungsfrist, status, beworben_am, naechster_schritt, naechster_schritt_am, passung:passungsplan->>passung'
 
+/** true, wenn eine Spalte aus supabase/migrations/20261218_pfade_stellen_gespraech.sql noch fehlt. */
+export function spalteFehlt(error: PostgrestError | null): boolean {
+  return Boolean(error && (error.code === '42703' || error.code === 'PGRST204'))
+}
+
+export const PFADE_HINWEIS =
+  'Dafür fehlt noch ein Teil der Datenbank. Bitte die Datei supabase/migrations/20261218_pfade_stellen_gespraech.sql im Supabase-SQL-Editor ausführen und die Seite neu laden.'
+
+/** Solange die Migration 20261218 fehlt, fragen wir die neuen Spalten nach dem ersten Fehlschlag nicht mehr ab. */
+let neueSpaltenDa = true
+
+/**
+ * Führt eine Abfrage erst mit den neuen Spalten aus (pfad_id, uebung, nachbereitung) und, falls es sie
+ * noch nicht gibt, ohne sie. So bleiben Tracker und Gesprächsvorbereitung auch vor der Migration benutzbar.
+ */
+async function mitNeuenSpalten(
+  abfrage: (spalten: string) => PromiseLike<{ data: unknown; error: PostgrestError | null }>,
+  alt: string,
+  neu: string,
+) {
+  if (neueSpaltenDa) {
+    const ergebnis = await abfrage(`${alt}, ${neu}`)
+    if (!spalteFehlt(ergebnis.error)) return ergebnis
+    neueSpaltenDa = false
+  }
+  return abfrage(alt)
+}
+
 /**
  * Lädt alle eigenen Bewerbungen für den Tracker.
  * Wir filtern nicht nach user_id: Das erledigt RLS in der Datenbank – fremde Zeilen kommen gar nicht erst an.
  */
 export async function ladeBewerbungen() {
-  const { data, error } = await supabase
-    .from('bewerbungen')
-    .select(TRACKER_SPALTEN)
-    .order('erstellt_am', { ascending: false })
+  const { data, error } = await mitNeuenSpalten(
+    (spalten) => supabase.from('bewerbungen').select(spalten).order('erstellt_am', { ascending: false }),
+    TRACKER_SPALTEN,
+    'pfad_id',
+  )
   return { bewerbungen: (data ?? []) as BewerbungKurz[], error }
+}
+
+/** Links der Anzeigen, zu denen es schon eine Bewerbung gibt. Die Stellensuche markiert damit Treffer. */
+export async function ladeJobUrls() {
+  const { data, error } = await supabase.from('bewerbungen').select('id, job_url').not('job_url', 'is', null)
+  return { eintraege: (data ?? []) as { id: string; job_url: string }[], error }
 }
 
 /**
@@ -120,30 +213,37 @@ export async function ladeBewerbungen() {
  * also z. B. mit dem automatisch gesetzten beworben_am.
  */
 export async function aendereStatus(id: string, status: BewerbungStatus) {
-  const { data, error } = await supabase
-    .from('bewerbungen')
-    .update({ status })
-    .eq('id', id)
-    .select(TRACKER_SPALTEN)
-    .single()
+  const { data, error } = await mitNeuenSpalten(
+    (spalten) => supabase.from('bewerbungen').update({ status }).eq('id', id).select(spalten).single(),
+    TRACKER_SPALTEN,
+    'pfad_id',
+  )
   return { bewerbung: data as BewerbungKurz | null, error }
+}
+
+/** Ordnet eine Bewerbung einem Pfad zu (oder keinem, mit null). */
+export async function setzePfad(id: string, pfadId: string | null) {
+  const { error } = await supabase.from('bewerbungen').update({ pfad_id: pfadId }).eq('id', id)
+  return { error }
 }
 
 /** Status, Termin und Notizen für den Kreislauf im Karrierecoach. Ohne Anzeigentext und Anschreiben. */
 export async function ladeRueckmeldungen() {
-  const { data, error } = await supabase
-    .from('bewerbungen')
-    .select('id, firma, stelle, status, interview_termin, notizen, naechster_schritt, aktualisiert_am')
-    .order('aktualisiert_am', { ascending: false })
+  const { data, error } = await mitNeuenSpalten(
+    (spalten) => supabase.from('bewerbungen').select(spalten).order('aktualisiert_am', { ascending: false }),
+    'id, firma, stelle, status, interview_termin, notizen, naechster_schritt, aktualisiert_am, passung:passungsplan->>passung',
+    'pfad_id, nachbereitung',
+  )
   return { rueckmeldungen: (data ?? []) as Rueckmeldung[], error }
 }
 
 /** Bewerbungen für die Gesprächsvorbereitung: Analyse und Termin, ohne den Anzeigentext. */
 export async function ladeGespraeche() {
-  const { data, error } = await supabase
-    .from('bewerbungen')
-    .select('id, firma, stelle, status, interview_termin, passungsplan, job_url, job_text, anschreiben, eckdaten')
-    .order('erstellt_am', { ascending: false })
+  const { data, error } = await mitNeuenSpalten(
+    (spalten) => supabase.from('bewerbungen').select(spalten).order('erstellt_am', { ascending: false }),
+    'id, firma, stelle, status, interview_termin, passungsplan, job_url, job_text, anschreiben, eckdaten',
+    'uebung, nachbereitung',
+  )
   return { gespraeche: (data ?? []) as GespraechKurz[], error }
 }
 
@@ -184,4 +284,17 @@ export async function ladeVerlauf(bewerbungId: string) {
     .eq('bewerbung_id', bewerbungId)
     .order('geaendert_am', { ascending: true })
   return { verlauf: (data ?? []) as VerlaufEintrag[], error }
+}
+
+/**
+ * KI-Nutzung. RLS liefert der Person nur die eigenen Zeilen, Admins alle.
+ * Höchstens 5000 Zeilen, neueste zuerst – für den kleinen Nutzerkreis reicht das.
+ */
+export async function ladeKiNutzung() {
+  const { data, error } = await supabase
+    .from('ki_nutzung')
+    .select('id, user_id, email, erstellt_am, pfad, modell, tokens_ein, tokens_aus, kosten_usd')
+    .order('erstellt_am', { ascending: false })
+    .limit(5000)
+  return { eintraege: (data ?? []) as KiNutzung[], error }
 }

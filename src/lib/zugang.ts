@@ -1,3 +1,4 @@
+import { kiBasisUrl, kiHeader } from './kiBasis'
 import { supabase } from './supabase'
 
 export type ZugangStatus = 'angefragt' | 'freigegeben' | 'gesperrt'
@@ -46,24 +47,56 @@ export async function binIchAdmin() {
   return { admin, error: error }
 }
 
-export async function ladeZugangListe() {
-  const { data, error } = await supabase
-    .from('zugang')
-    .select('*')
-    .order('angefragt_am', { ascending: false })
-  return { liste: (data ?? []) as Zugang[], error }
+/**
+ * Sagt dem Betreiber per Mail Bescheid, dass jemand auf Freigabe wartet.
+ * Die Function schickt höchstens eine Mail am Tag je Person. false, wenn die Mail nicht rausging.
+ */
+export async function meldeAnfrage(): Promise<boolean> {
+  const basis = kiBasisUrl()
+  const { data } = await supabase.auth.getSession()
+  const token = data.session?.access_token
+  if (!basis || !token) return false
+  try {
+    const antwort = await fetch(`${basis}/zugang/melden`, { method: 'POST', headers: kiHeader(token), body: '{}' })
+    if (!antwort.ok) return false
+    const inhalt = (await antwort.json()) as { gemeldet?: boolean }
+    return inhalt.gemeldet === true
+  } catch {
+    return false
+  }
 }
 
-export async function setzeZugangStatus(userId: string, status: 'freigegeben' | 'gesperrt', notiz?: string) {
-  const { data, error } = await supabase
-    .from('zugang')
-    .update({
-      status,
-      entschieden_am: new Date().toISOString(),
-      ...(notiz !== undefined ? { notiz } : {}),
+export type FreigabeAktion = 'freigeben' | 'sperren'
+
+export interface FreigabeAntwort {
+  email: string
+  status: ZugangStatus
+  aktion: FreigabeAktion
+  erledigt: boolean
+}
+
+/**
+ * Link aus der Freigabe-Mail. Ohne `bestaetigt` zeigt die Function nur, um wen es geht.
+ * Der Link trägt eine Unterschrift, ein Login braucht es dafür nicht.
+ */
+export async function entscheideFreigabe(
+  link: { u: string; a: string; s: string },
+  bestaetigt: boolean,
+): Promise<{ daten: FreigabeAntwort; fehler: null } | { daten: null; fehler: string }> {
+  const basis = kiBasisUrl()
+  if (!basis) return { daten: null, fehler: 'In .env.local fehlt die Adresse der Functions (VITE_KI_BASE_URL).' }
+  try {
+    const antwort = await fetch(`${basis}/zugang/entscheiden`, {
+      method: 'POST',
+      headers: kiHeader(import.meta.env.VITE_SUPABASE_ANON_KEY),
+      body: JSON.stringify({ ...link, bestaetigt }),
     })
-    .eq('user_id', userId)
-    .select()
-    .single()
-  return { zugang: data as Zugang | null, error }
+    const inhalt = (await antwort.json().catch(() => null)) as (FreigabeAntwort & { meldung?: string }) | null
+    if (!antwort.ok || !inhalt?.email) {
+      return { daten: null, fehler: inhalt?.meldung ?? 'Die Function „zugang“ antwortet nicht. Ist sie deployed?' }
+    }
+    return { daten: inhalt, fehler: null }
+  } catch {
+    return { daten: null, fehler: 'Keine Verbindung. Bitte Internet prüfen und den Link noch einmal öffnen.' }
+  }
 }

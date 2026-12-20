@@ -26,7 +26,7 @@ Es braucht mindestens eine Station oder eine Ausbildung.`
 
 const ANPASSEN_PROMPT = `Du schreibst nur den kurzen Absatz oben auf einem Lebenslauf neu, passend zu einer konkreten Ausschreibung. Quelle sind nur cv_text und zusatz. Du erfindest keine Arbeitgeber, Daten, Abschlüsse, Orte, Zahlen oder Kenntnisse.
 
-Genau ein Absatz, höchstens drei Sätze und 380 Zeichen. Er sagt, wer die Person fachlich ist und warum sie zu dieser Stelle passt. Kompakt, keine Aufzählung, kein „ich“. Der bisherige kurzprofil-Text ist die Vorlage, die du überarbeitest. Steht in kommentar, was anders werden soll, hältst du dich daran. Fehlt der Kommentar, schreibst du die Vorlage passend zur Stelle neu.
+Genau ein Absatz, höchstens drei Sätze und 380 Zeichen. Er sagt, wer die Person fachlich ist und warum sie zu dieser Stelle passt. Kompakt, keine Aufzählung, kein „ich“. Fehlt eine Ausschreibung und steht in job_text stattdessen eine berufliche Richtung, schreibst du den Absatz für diese Richtung: Du stellst nach vorn, was aus dem Lebenslauf dorthin trägt, und behauptest keine Erfahrung in dem Feld, die es nicht gibt. Der bisherige kurzprofil-Text ist die Vorlage, die du überarbeitest. Steht in kommentar, was anders werden soll, hältst du dich daran. Fehlt der Kommentar, schreibst du die Vorlage passend zur Stelle neu.
 
 Antworte nur mit JSON: { "kurzprofil": "" }`
 

@@ -30,3 +30,6 @@ dist-ssr
 
 # Supabase CLI: lokale Zwischenstände (Projekt-Ref, Pooler-Adresse)
 supabase/.temp/
+
+.vercel
+.env*

@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { ausDatumZeitEingabe, zuDatumZeitEingabe } from '../../lib/datum'
-import { KANAL_WERTE, type Bewerbung, type BewerbungAenderung, type Kanal } from '../../types'
+import { KANAL_WERTE, type Bewerbung, type BewerbungAenderung, type Idee, type Kanal } from '../../types'
 import { Eingabefeld, eingabeKlassen } from '../Eingabefeld'
 
 interface Props {
   bewerbung: Bewerbung
+  /** Die festgelegten Pfade aus dem Karrierecoach. Leer, wenn es noch keine gibt. */
+  pfade: Idee[]
   onSpeichern: (aenderung: BewerbungAenderung) => Promise<boolean>
 }
 
@@ -14,13 +16,14 @@ function ausBewerbung(b: Bewerbung) {
     naechster_schritt: b.naechster_schritt ?? '',
     naechster_schritt_am: b.naechster_schritt_am ?? '',
     kanal: b.kanal ?? '',
+    pfad_id: b.pfad_id ?? '',
     interview_termin: zuDatumZeitEingabe(b.interview_termin),
     notizen: b.notizen ?? '',
   }
 }
 
 /** Nächster Schritt, Kanal, Interviewtermin, Notizen. */
-export function NachverfolgungFormular({ bewerbung, onSpeichern }: Props) {
+export function NachverfolgungFormular({ bewerbung, pfade, onSpeichern }: Props) {
   const gespeichert = ausBewerbung(bewerbung)
   const [werte, setWerte] = useState(gespeichert)
   const [speichert, setSpeichert] = useState(false)
@@ -39,6 +42,8 @@ export function NachverfolgungFormular({ bewerbung, onSpeichern }: Props) {
       kanal: (werte.kanal || null) as Kanal | null,
       interview_termin: ausDatumZeitEingabe(werte.interview_termin),
       notizen: werte.notizen.trim() || null,
+      // Nur schicken, wenn sich der Pfad geändert hat. Sonst scheitert das Speichern, solange die Spalte noch fehlt.
+      ...(werte.pfad_id !== gespeichert.pfad_id ? { pfad_id: werte.pfad_id || null } : {}),
     })
     setSpeichert(false)
   }
@@ -75,6 +80,21 @@ export function NachverfolgungFormular({ bewerbung, onSpeichern }: Props) {
           </select>
         </Eingabefeld>
       </div>
+      {pfade.length > 0 && (
+        <Eingabefeld label="Pfad" hinweis="Zu welchem Pfad aus dem Karrierecoach diese Bewerbung zählt.">
+          <select className={eingabeKlassen} value={werte.pfad_id} onChange={(e) => aendern('pfad_id', e.target.value)}>
+            <option value="">Kein Pfad</option>
+            {pfade.map((pfad) => (
+              <option key={pfad.id} value={pfad.id}>
+                {pfad.titel}
+              </option>
+            ))}
+            {werte.pfad_id && !pfade.some((pfad) => pfad.id === werte.pfad_id) && (
+              <option value={werte.pfad_id}>Früherer Pfad</option>
+            )}
+          </select>
+        </Eingabefeld>
+      )}
       <Eingabefeld label="Interviewtermin">
         <input
           type="datetime-local"

@@ -4,6 +4,7 @@ import { useAuth } from '../auth/AuthContext'
 import { Eingabefeld, eingabeKlassen } from '../components/Eingabefeld'
 import { Ladehinweis } from '../components/Ladehinweis'
 import { LebenslaufBlatt } from '../components/LebenslaufBlatt'
+import { ProfilfotoKasten } from '../components/ProfilfotoKasten'
 import { UnterschriftKasten } from '../components/UnterschriftKasten'
 import { VorlagenAuswahl } from '../components/VorlagenAuswahl'
 import {
@@ -14,12 +15,14 @@ import {
   lebenslaufKontakt,
   speichereLebenslauf,
 } from '../lib/lebenslauf'
+import { BEISPIEL_KONTAKT, BEISPIEL_LEBENSLAUF, BEISPIEL_NAME, VORLAGEN } from '../lib/lebenslaufVorlagen'
 import { erzeugeLebenslaufWord } from '../lib/lebenslaufWord'
+import { profilfotoBytes } from '../lib/profilfoto'
 import { lesePdfText } from '../lib/pdf'
 import { abmelden, ladeProfil, speichereProfil } from '../lib/supabase'
 import { speichereDatei } from '../lib/word'
 import { useMaschinenArbeit } from '../maschine/maschine'
-import type { LebenslaufDokument, Profil, ProfilEingabe } from '../types'
+import type { LebenslaufDokument, LebenslaufVorlage, Profil, ProfilEingabe } from '../types'
 
 // Im Formular arbeiten wir nur mit Texten (nie null) – das macht die Eingabefelder einfacher.
 type Formular = { [Feld in keyof ProfilEingabe]: string }
@@ -82,6 +85,10 @@ export function ProfilPage() {
   const [fassungGeaendert, setFassungGeaendert] = useState(false)
   const [fassungSpeichert, setFassungSpeichert] = useState(false)
   const [fassungStatus, setFassungStatus] = useState<string | null>(null)
+  /** Gewähltes Format. Gilt schon vor dem ersten Erstellen und bleibt danach an der Fassung. */
+  const [vorlage, setVorlage] = useState<LebenslaufVorlage>('klassisch')
+  const [fotoUrl, setFotoUrl] = useState<string | null>(null)
+  const [fotoBild, setFotoBild] = useState<Blob | null>(null)
 
   useMaschinenArbeit('lebenslauf', erzeugt, 'Der Lebenslauf wird gesetzt …')
 
@@ -107,7 +114,9 @@ export function ProfilPage() {
       } else if (profil) {
         setFormular(ausProfil(profil))
         setZuletztGespeichert(profil.aktualisiert_am)
-        setDokument(alsLebenslauf(profil.lebenslauf_json))
+        const geladen = alsLebenslauf(profil.lebenslauf_json)
+        setDokument(geladen)
+        if (geladen?.vorlage) setVorlage(geladen.vorlage)
       }
       setLaedt(false)
     })
@@ -221,7 +230,7 @@ export function ProfilPage() {
       return
     }
 
-    const neu = { ...ergebnis.dokument, vorlage: dokument?.vorlage ?? 'klassisch' }
+    const neu = { ...ergebnis.dokument, vorlage }
     const fassung = await speichereLebenslauf(userId, neu)
     setErzeugt(false)
     setDokument(neu)
@@ -254,6 +263,12 @@ export function ProfilPage() {
     return true
   }
 
+  async function vorlageWaehlen(neu: LebenslaufVorlage) {
+    setVorlage(neu)
+    if (!dokument) return
+    await fassungSichern({ ...dokument, vorlage: neu }, 'Format gespeichert.')
+  }
+
   async function alsPdf() {
     if (!dokument) return
     if (fassungGeaendert && !(await fassungSichern(dokument, 'Gespeichert.'))) return
@@ -264,7 +279,12 @@ export function ProfilPage() {
     if (!dokument) return
     setWordLaeuft(true)
     try {
-      const blob = await erzeugeLebenslaufWord(formular.vollname.trim(), kontakt, dokument)
+      const blob = await erzeugeLebenslaufWord(
+        formular.vollname.trim(),
+        kontakt,
+        dokument,
+        fotoBild ? await profilfotoBytes(fotoBild) : null,
+      )
       speichereDatei(blob, lebenslaufDateiname(formular.vollname, 'docx'))
     } catch {
       setMeldung({ art: 'fehler', text: 'Die Word-Datei konnte nicht erstellt werden. Bitte noch einmal versuchen.' })
@@ -279,17 +299,58 @@ export function ProfilPage() {
 
   return (
     <div className="space-y-8">
-      <form onSubmit={speichern} className="space-y-8">
-        <div>
-          <h1 className="text-2xl font-semibold">Lebenslauf</h1>
-          <p className="mt-1 text-gray-600">
-            Kontaktdaten und der Text gelten für die Anschreiben. Auf Knopfdruck entsteht daraus eine Fassung zum
-            Verschicken, oben mit einem kurzen Absatz zu deinem Profil. Der Text selbst bleibt. Auf der Bewerbung ist
-            dieser Absatz die Vorlage: du kannst ihn ändern oder neu schreiben lassen.
-          </p>
-        </div>
+      <div className="rounded-2xl bg-petrol-dunkel px-5 py-6 text-white sm:px-7">
+        <p className="text-xs font-medium tracking-[0.18em] text-orange uppercase">Werkstatt</p>
+        <h1 className="mt-2 font-titel text-3xl sm:text-4xl">Lebenslauf</h1>
+        <p className="mt-3 max-w-2xl text-sm leading-relaxed text-white/80">
+          Foto hochladen, Format wählen, Inhalt eintragen. Die Vorschau zeigt sofort, wie das Blatt wirkt.
+          Danach setzt die App deine Fassung für Word und PDF.
+        </p>
+        <ol className="mt-5 grid gap-2 text-sm sm:grid-cols-4">
+          {['Foto', 'Format', 'Inhalt', 'Fassung'].map((schritt, index) => (
+            <li key={schritt} className="rounded-xl bg-white/10 px-3 py-2">
+              <span className="block text-[11px] tracking-[0.14em] text-orange uppercase">0{index + 1}</span>
+              {schritt}
+            </li>
+          ))}
+        </ol>
+      </div>
 
-        <fieldset className="space-y-4 rounded-lg border border-gray-200 bg-white p-4">
+      {userId && (
+        <div>
+          <p className="mb-2 text-xs font-medium tracking-[0.16em] text-petrol uppercase">Schritt 1</p>
+          <ProfilfotoKasten userId={userId} onFoto={(url, bild) => { setFotoUrl(url); setFotoBild(bild) }} />
+        </div>
+      )}
+
+      <form onSubmit={speichern} className="space-y-8">
+        <section className="space-y-5 rounded-2xl border border-petrol/10 bg-white p-4 sm:p-5">
+          <VorlagenAuswahl
+            wert={vorlage}
+            gesperrt={fassungSpeichert || erzeugt}
+            fotoUrl={fotoUrl}
+            onWahl={(neu) => void vorlageWaehlen(neu)}
+          />
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <p className="text-xs font-medium tracking-[0.16em] text-petrol uppercase">Vorschau</p>
+              <h2 className="font-titel text-2xl text-tinte">{VORLAGEN[vorlage].name}</h2>
+            </div>
+            <p className="text-sm text-gray-600">
+              {dokument ? 'Mit deinen Angaben.' : 'Mit Beispieltext, bis die Fassung erstellt ist.'}
+            </p>
+          </div>
+          <div className="cv-vorschau">
+            <LebenslaufBlatt
+              name={dokument ? formular.vollname.trim() : BEISPIEL_NAME}
+              kontakt={dokument ? kontakt : BEISPIEL_KONTAKT}
+              dokument={{ ...(dokument ?? BEISPIEL_LEBENSLAUF), vorlage }}
+              fotoUrl={fotoUrl}
+            />
+          </div>
+        </section>
+
+        <fieldset className="space-y-4 rounded-2xl border border-petrol/10 bg-white p-4 sm:p-5">
           <legend className="px-1 font-medium">Kontaktdaten für den Briefkopf</legend>
           <div className="grid gap-4 md:grid-cols-2">
             <Eingabefeld label="Vollständiger Name">
@@ -336,22 +397,23 @@ export function ProfilPage() {
           </div>
         </fieldset>
 
-        <fieldset id="lebenslauf" className="space-y-4 rounded-lg border border-gray-200 bg-white p-4">
-          <legend className="px-1 font-medium">Lebenslauf</legend>
+        <fieldset id="lebenslauf" className="space-y-4 rounded-2xl border border-petrol/10 bg-white p-4 sm:p-5">
+          <legend className="px-1 font-medium">Schritt 3 · Inhalt</legend>
 
           <div>
             <label className="inline-block cursor-pointer rounded-md border border-petrol px-4 py-2 text-sm font-medium text-petrol hover:bg-petrol-hell">
-              {liestPdf ? 'PDF wird gelesen …' : 'Lebenslauf-PDF auswählen'}
+              {liestPdf ? 'PDF wird gelesen …' : 'Eigenen Lebenslauf als PDF einlesen'}
               <input
                 type="file"
-                accept="application/pdf"
+                accept="application/pdf,.pdf"
                 className="sr-only"
                 disabled={liestPdf}
                 onChange={pdfAusgewaehlt}
               />
             </label>
             <p className="mt-1 text-xs text-gray-500">
-              Das PDF wird nur in deinem Browser ausgelesen und nicht hochgeladen oder gespeichert.
+              Das ist dein bisheriger Lebenslauf, keine Formatvorlage. Die Datei wird nur im Browser ausgelesen, nicht
+              hochgeladen.
             </p>
           </div>
 
@@ -398,9 +460,10 @@ export function ProfilPage() {
         </div>
       </form>
 
-      <section className="space-y-4">
+      <section className="space-y-4 rounded-2xl border border-petrol/10 bg-white p-4 sm:p-5">
         <div>
-          <h2 className="text-xl font-semibold">Fassung zum Verschicken</h2>
+          <p className="text-xs font-medium tracking-[0.16em] text-petrol uppercase">Schritt 4</p>
+          <h2 className="font-titel text-2xl text-tinte">Fassung zum Verschicken</h2>
           <p className="mt-1 text-sm text-gray-600">
             Die Fassung übernimmt nur Angaben aus dem Text oben. Was dort nicht steht, bleibt leer. Prüfe sie, bevor du
             sie verschickst.
@@ -416,11 +479,6 @@ export function ProfilPage() {
         </button>
         {dokument && (
           <div className="space-y-4">
-            <VorlagenAuswahl
-              wert={dokument.vorlage ?? 'klassisch'}
-              gesperrt={fassungSpeichert || erzeugt}
-              onWahl={(vorlage) => void fassungSichern({ ...dokument, vorlage }, 'Design gespeichert.')}
-            />
             <Eingabefeld
               label="Profiltext"
               hinweis={
@@ -479,9 +537,6 @@ export function ProfilPage() {
               >
                 Als PDF
               </button>
-            </div>
-            <div className="overflow-x-auto">
-              <LebenslaufBlatt name={formular.vollname.trim()} kontakt={kontakt} dokument={dokument} />
             </div>
           </div>
         )}

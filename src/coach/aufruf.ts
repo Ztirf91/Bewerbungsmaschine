@@ -1,19 +1,32 @@
 import type {
   BildAnfrage,
   BildErfolg,
+  GespraechAnfrage,
+  GespraechErfolg,
   IdeeEntwurf,
+  KonflikteAnfrage,
+  KonflikteErfolg,
+  PfadEntscheidung,
+  PfadPruefungAnfrage,
+  PfadPruefungErfolg,
+  PfadVorschlagAnfrage,
+  PfadVorschlagErfolg,
   SitzungAnfrage,
   SitzungErfolg,
+  StrategieAnfrage,
   Strecke,
   WeltKarteAnfrage,
   WeltKarteErfolg,
 } from '../types'
-import { STRECKE_WERTE } from '../types'
+import { PFAD_ENTSCHEIDUNGEN, STRECKE_WERTE } from '../types'
 import { kiBasisUrl, kiHeader, KI_FEHLT } from '../lib/kiBasis'
 import { supabase } from '../lib/supabase'
-import { pruefeBildAntwort, pruefeWeltKarte } from './bild'
+import { pruefeBildAntwort, pruefeGespraech, pruefeWeltKarte } from './bild'
 
 const ZEITLIMIT_MS = 180_000
+
+/** Titel der Meldung, wenn die Function den Pfad nicht kennt. Seiten erkennen daran „noch nicht deployed“. */
+export const NICHT_DEPLOYED = 'Der KI-Dienst kennt diese Adresse nicht.'
 
 export type CoachErgebnis<T> =
   | { art: 'ok'; daten: T }
@@ -28,6 +41,11 @@ function istStrecke(wert: unknown): wert is Strecke {
 function satz(wert: unknown, max: number): string | null {
   if (typeof wert !== 'string') return null
   return wert.trim().slice(0, max)
+}
+
+function etappenAus(wert: unknown): string[] {
+  if (!Array.isArray(wert)) return []
+  return wert.map((eintrag) => satz(eintrag, 240)).filter((eintrag): eintrag is string => Boolean(eintrag)).slice(0, 7)
 }
 
 function istEntwurf(wert: unknown): wert is IdeeEntwurf {
@@ -65,6 +83,7 @@ function pruefeSitzung(wert: unknown): SitzungErfolg | null {
       weil: idee.weil.trim().slice(0, 800),
       naechster_blick: idee.naechster_blick.trim().slice(0, 800),
       welt_satz: idee.welt_satz.trim().slice(0, 800),
+      etappen: etappenAus(idee.etappen),
     })),
   }
 }
@@ -77,7 +96,7 @@ async function leseJson(antwort: Response): Promise<unknown> {
   }
 }
 
-interface Workflow<T> {
+export interface Workflow<T> {
   pfad: string
   vertrag: string
   /** Was trotz Fehler unverändert bleibt, z. B. „Die Merkliste bleibt stehen.“ */
@@ -87,7 +106,7 @@ interface Workflow<T> {
 }
 
 /** Ein Aufruf. Die Function speichert nichts; die App schreibt erst, wenn die Form stimmt. */
-async function rufe<T>(workflow: Workflow<T>, anfrage: unknown): Promise<CoachErgebnis<T>> {
+export async function rufe<T>(workflow: Workflow<T>, anfrage: unknown): Promise<CoachErgebnis<T>> {
   const basisUrl = kiBasisUrl()
   if (!basisUrl) {
     return { art: 'fehler', ...KI_FEHLT }
@@ -146,19 +165,25 @@ async function rufe<T>(workflow: Workflow<T>, anfrage: unknown): Promise<CoachEr
       const f = inhalt as { meldung?: string } | null
       return { art: 'eingabe', meldung: f?.meldung ?? 'Dafür braucht es ein paar Sätze zu dem, was du schon kannst.' }
     }
-    case 404:
+    case 404: {
+      // Die Function selbst meldet „nicht gefunden“ mit status: 'fehler'. Ohne das ist sie nicht deployed.
+      const f = inhalt as { status?: string; meldung?: string } | null
+      if (f?.status === 'fehler' && f.meldung) return { art: 'eingabe', meldung: f.meldung }
       return {
         art: 'fehler',
-        titel: 'Der KI-Dienst kennt diese Adresse nicht.',
+        titel: NICHT_DEPLOYED,
         ursache: `Die Function „${workflow.pfad}“ ist vermutlich noch nicht deployed oder die Adresse in .env.local stimmt nicht.`,
         tipp: `Deploy prüfen (supabase/functions/README.md). Vertrag: ${workflow.vertrag}.`,
       }
+    }
   }
 
+  // Hat die Function eine eigene Meldung mitgeschickt (z. B. „Die Jobsuche antwortet nicht“), zeigen wir die.
+  const eigene = (inhalt as { meldung?: unknown } | null)?.meldung
   return {
     art: 'fehler',
     titel: 'Da ist etwas schiefgegangen.',
-    ursache: `Der KI-Dienst hat mit Fehler ${antwort.status} geantwortet.`,
+    ursache: typeof eigene === 'string' && eigene ? eigene : `Der Dienst hat mit Fehler ${antwort.status} geantwortet.`,
     tipp: `Noch einmal versuchen. ${workflow.bleibt}`,
   }
 }
@@ -197,6 +222,132 @@ export function fragWeltKarte(anfrage: WeltKarteAnfrage): Promise<CoachErgebnis<
       bleibt: 'Die bisherige Karte bleibt stehen.',
       formFehlt: 'Die KI hat geantwortet, aber ohne Weltkarte in der vereinbarten Form.',
       pruefe: pruefeWeltKarte,
+    },
+    anfrage,
+  )
+}
+
+// ---------- Pfade ----------
+
+function pruefePfadVorschlag(wert: unknown): PfadVorschlagErfolg | null {
+  if (typeof wert !== 'object' || wert === null) return null
+  const roh = wert as Record<string, unknown>
+  const hypothese = satz(roh.hypothese, 600)
+  const test = satz(roh.test, 600)
+  const abbruch = satz(roh.abbruch, 600)
+  if (!hypothese || !test || !abbruch) return null
+  return { hypothese, test, abbruch }
+}
+
+function pruefePfadPruefung(wert: unknown): PfadPruefungErfolg | null {
+  if (typeof wert !== 'object' || wert === null) return null
+  const roh = wert as Record<string, unknown>
+  const lesart = satz(roh.lesart, 1200)
+  const begruendung = satz(roh.begruendung, 900)
+  const empfehlung = roh.empfehlung as PfadEntscheidung
+  if (!lesart || !begruendung || !PFAD_ENTSCHEIDUNGEN.includes(empfehlung)) return null
+  const muster = Array.isArray(roh.muster)
+    ? roh.muster.map((eintrag) => satz(eintrag, 300)).filter((eintrag): eintrag is string => Boolean(eintrag)).slice(0, 5)
+    : []
+  return { lesart, muster, empfehlung, begruendung, naechster_schritt: satz(roh.naechster_schritt, 500) ?? '' }
+}
+
+/** Entwurf für Hypothese, Test und Abbruchkriterium. Die Person übernimmt oder ändert ihn, gespeichert wird hier nichts. */
+export function fragPfadVorschlag(anfrage: PfadVorschlagAnfrage): Promise<CoachErgebnis<PfadVorschlagErfolg>> {
+  return rufe(
+    {
+      pfad: 'coach/pfad',
+      vertrag: 'supabase/functions/coach/index.ts',
+      bleibt: 'Deine Eingaben bleiben stehen.',
+      formFehlt: 'Die KI hat geantwortet, aber ohne Hypothese, Test und Abbruchkriterium.',
+      pruefe: pruefePfadVorschlag,
+    },
+    anfrage,
+  )
+}
+
+/** Liest die Rückmeldungen eines Pfads. Die Entscheidung trifft danach die Person. */
+export function fragPfadPruefung(anfrage: PfadPruefungAnfrage): Promise<CoachErgebnis<PfadPruefungErfolg>> {
+  return rufe(
+    {
+      pfad: 'coach/pfad-pruefung',
+      vertrag: 'supabase/functions/coach/index.ts',
+      bleibt: 'Am Pfad ändert sich nichts.',
+      formFehlt: 'Die KI hat geantwortet, aber ohne Einschätzung in der vereinbarten Form.',
+      pruefe: pruefePfadPruefung,
+    },
+    anfrage,
+  )
+}
+
+// ---------- Tiefgang ----------
+
+function pruefeKonflikte(wert: unknown): KonflikteErfolg | null {
+  if (typeof wert !== 'object' || wert === null) return null
+  const roh = wert as Record<string, unknown>
+  if (!Array.isArray(roh.konflikte)) return null
+  const konflikte = roh.konflikte
+    .flatMap((eintrag) => {
+      const e = (typeof eintrag === 'object' && eintrag !== null ? eintrag : {}) as Record<string, unknown>
+      const a = satz(e.a, 300)
+      const b = satz(e.b, 300)
+      const warum = satz(e.warum, 400)
+      const frage = satz(e.frage, 400)
+      return a && b && warum && frage ? [{ a, b, warum, frage }] : []
+    })
+    .slice(0, 3)
+  const hinweis = satz(roh.hinweis, 600) ?? ''
+  if (konflikte.length === 0 && !hinweis) return null
+  return { konflikte, hinweis }
+}
+
+/** Sucht Zielkonflikte in der Rangfolge der Wünsche. Gespeichert wird nichts. */
+export function fragKonflikte(anfrage: KonflikteAnfrage): Promise<CoachErgebnis<KonflikteErfolg>> {
+  return rufe(
+    {
+      pfad: 'coach/konflikte',
+      vertrag: 'supabase/functions/coach/index.ts',
+      bleibt: 'Deine Rangfolge bleibt, wie sie ist.',
+      formFehlt: 'Die KI hat geantwortet, aber ohne Zielkonflikte in der vereinbarten Form.',
+      pruefe: pruefeKonflikte,
+    },
+    anfrage,
+  )
+}
+
+// ---------- Offenes Gespräch ----------
+
+/** Eine Nachricht an den Coach. Die Antwort bringt neue Punkte fürs Bild und den fortgeschriebenen Merkzettel mit. */
+export function fragCoach(anfrage: GespraechAnfrage): Promise<CoachErgebnis<GespraechErfolg>> {
+  return rufe(
+    {
+      pfad: 'coach/gespraech',
+      vertrag: 'supabase/functions/coach/index.ts',
+      bleibt: 'Deine Nachricht steht noch im Feld, das bisherige Gespräch bleibt.',
+      formFehlt: 'Die KI hat geantwortet, aber nicht in der vereinbarten Form.',
+      pruefe: pruefeGespraech,
+    },
+    anfrage,
+  )
+}
+
+// ---------- Strategie ----------
+
+function pruefeStrategie(wert: unknown): string[] | null {
+  if (typeof wert !== 'object' || wert === null) return null
+  const etappen = etappenAus((wert as Record<string, unknown>).etappen)
+  return etappen.length >= 2 ? etappen : null
+}
+
+/** Etappen von Punkt A zum Stern. Gespeichert wird erst, wenn die Person sie übernimmt. */
+export function fragStrategie(anfrage: StrategieAnfrage): Promise<CoachErgebnis<string[]>> {
+  return rufe(
+    {
+      pfad: 'coach/strategie',
+      vertrag: 'supabase/functions/coach/index.ts',
+      bleibt: 'Deine bisherigen Etappen bleiben stehen.',
+      formFehlt: 'Die KI hat geantwortet, aber ohne Etappen.',
+      pruefe: pruefeStrategie,
     },
     anfrage,
   )

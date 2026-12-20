@@ -2,11 +2,24 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { LadeFehler, Ladehinweis } from '../components/Ladehinweis'
 import { PassungsKennzeichen } from '../components/Passung'
+import { ladeGeschichten } from '../gespraech/daten'
+import { Geschichten } from '../gespraech/Geschichten'
+import { NachbereitungAbschnitt } from '../gespraech/NachbereitungAbschnitt'
+import { Probegespraech } from '../gespraech/Probegespraech'
 import { Unterlagen } from '../gespraech/Unterlagen'
 import { Vorbereitungsplan } from '../gespraech/Vorbereitungsplan'
+import { zeitAusTermin } from '../gespraech/zeitplan'
 import { formatiereDatumZeit } from '../lib/datum'
 import { ladeGespraeche } from '../lib/supabase'
-import type { BewerbungStatus, GespraechKurz } from '../types'
+import type { BewerbungStatus, Geschichte, GespraechKurz } from '../types'
+
+const REITER = [
+  { id: 'plan', name: 'Plan' },
+  { id: 'ueben', name: 'Üben' },
+  { id: 'geschichten', name: 'Beispielgeschichten' },
+  { id: 'danach', name: 'Nach dem Gespräch' },
+] as const
+type Reiter = (typeof REITER)[number]['id']
 
 function rang(status: BewerbungStatus): number {
   if (status === 'Interview') return 0
@@ -29,11 +42,15 @@ export function GespraechPage() {
   const [laedt, setLaedt] = useState(true)
   const [fehler, setFehler] = useState(false)
   const [gewaehlt, setGewaehlt] = useState<string | null>(null)
+  const [geschichten, setGeschichten] = useState<Geschichte[]>([])
+  const [geschichtenFehlen, setGeschichtenFehlen] = useState(false)
 
   useEffect(() => {
     let abgebrochen = false
-    ladeGespraeche().then(({ gespraeche, error }) => {
+    Promise.all([ladeGespraeche(), ladeGeschichten()]).then(([{ gespraeche, error }, sammlung]) => {
       if (abgebrochen) return
+      setGeschichten(sammlung.geschichten)
+      setGeschichtenFehlen(sammlung.fehlt)
       if (error) setFehler(true)
       else {
         const geordnet = [...gespraeche].sort(sortiere)
@@ -53,6 +70,11 @@ export function GespraechPage() {
     setListe((alt) => alt.map((eintrag) => (eintrag.id === id ? { ...eintrag, job_text: text } : eintrag)))
   }
 
+  /** Übernimmt gespeicherte Übung oder Nachbereitung in die Liste, damit sie beim Wechsel der Bewerbung nicht verloren wirkt. */
+  function aktualisiere(id: string, aenderung: Partial<GespraechKurz>) {
+    setListe((alt) => alt.map((eintrag) => (eintrag.id === id ? { ...eintrag, ...aenderung } : eintrag)))
+  }
+
   if (laedt) return <Ladehinweis text="Bewerbungen werden geladen …" />
   if (fehler) {
     return (
@@ -68,7 +90,8 @@ export function GespraechPage() {
       <div>
         <h1 className="text-2xl font-semibold">Bewerbungsgespräch-Vorbereitung</h1>
         <p className="mt-1 text-gray-600">
-          Ein Plan für die Zeit bis zum Termin, gefüllt mit deiner Anzeige, deinem Anschreiben und der Analyse.
+          Ein Plan für die Zeit bis zum Termin, ein Probegespräch mit Rückmeldung, deine Beispielgeschichten und die
+          Nachbereitung. Alles gefüllt mit deiner Anzeige, deinem Anschreiben und der Analyse.
         </p>
       </div>
 
@@ -110,6 +133,10 @@ export function GespraechPage() {
               key={aktuell.id}
               eintrag={aktuell}
               onAnzeigeGespeichert={(text) => anzeigeGespeichert(aktuell.id, text)}
+              onAenderung={(aenderung) => aktualisiere(aktuell.id, aenderung)}
+              geschichten={geschichten}
+              geschichtenFehlen={geschichtenFehlen}
+              onGeschichten={setGeschichten}
             />
           )}
         </div>
@@ -121,9 +148,16 @@ export function GespraechPage() {
 interface VorbereitungProps {
   eintrag: GespraechKurz
   onAnzeigeGespeichert: (text: string) => void
+  onAenderung: (aenderung: Partial<GespraechKurz>) => void
+  geschichten: Geschichte[]
+  geschichtenFehlen: boolean
+  onGeschichten: (geschichten: Geschichte[]) => void
 }
 
-function Vorbereitung({ eintrag, onAnzeigeGespeichert }: VorbereitungProps) {
+function Vorbereitung({ eintrag, onAnzeigeGespeichert, onAenderung, geschichten, geschichtenFehlen, onGeschichten }: VorbereitungProps) {
+  // Ist der Termin vorbei, geht es zuerst um die Nachbereitung.
+  const [reiter, setReiter] = useState<Reiter>(() => (zeitAusTermin(eintrag.interview_termin).art === 'vorbei' ? 'danach' : 'plan'))
+
   return (
     <div className="min-w-0 space-y-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -149,12 +183,50 @@ function Vorbereitung({ eintrag, onAnzeigeGespeichert }: VorbereitungProps) {
         </Link>
       </div>
       <Unterlagen eintrag={eintrag} onAnzeigeGespeichert={onAnzeigeGespeichert} />
-      {!eintrag.passungsplan && (
-        <p className="text-sm text-gray-600">
-          Zu dieser Bewerbung gibt es noch keine Analyse. Der Plan gilt trotzdem, nur ohne Vorschläge aus deinem Lebenslauf.
-        </p>
+
+      <div className="flex flex-wrap gap-1 border-b border-gray-200" role="tablist" aria-label="Teile der Vorbereitung">
+        {REITER.map(({ id, name }) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={reiter === id}
+            onClick={() => setReiter(id)}
+            className={[
+              '-mb-px border-b-2 px-3 py-2 text-sm font-medium',
+              reiter === id ? 'border-petrol text-petrol' : 'border-transparent text-gray-600 hover:text-gray-900',
+            ].join(' ')}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+
+      {reiter === 'plan' && (
+        <>
+          {!eintrag.passungsplan && (
+            <p className="text-sm text-gray-600">
+              Zu dieser Bewerbung gibt es noch keine Analyse. Der Plan gilt trotzdem, nur ohne Vorschläge aus deinem
+              Lebenslauf.
+            </p>
+          )}
+          <Vorbereitungsplan eintrag={eintrag} />
+        </>
       )}
-      <Vorbereitungsplan eintrag={eintrag} />
+      {reiter === 'ueben' && (
+        <Probegespraech
+          eintrag={eintrag}
+          geschichten={geschichten}
+          onGespeichert={(uebung) => onAenderung({ uebung })}
+          onZuGeschichten={() => setReiter('geschichten')}
+        />
+      )}
+      {reiter === 'geschichten' && (
+        <Geschichten geschichten={geschichten} tabelleFehlt={geschichtenFehlen} onAenderung={onGeschichten} />
+      )}
+      {reiter === 'danach' && (
+        <NachbereitungAbschnitt eintrag={eintrag} onGespeichert={(nachbereitung) => onAenderung({ nachbereitung })} />
+      )}
     </div>
   )
 }

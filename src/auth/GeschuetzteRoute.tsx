@@ -43,7 +43,7 @@ export function GeschuetzteRoute() {
     )
   }
 
-  // Admins dürfen immer rein (Freigaben verwalten). Alle anderen brauchen status freigegeben.
+  // Admins dürfen immer rein. Alle anderen brauchen status freigegeben. Freigegeben wird per Link aus der Mail.
   if (!istAdmin && zugangStatus !== 'freigegeben') {
     return <WarteAufFreigabePage />
   }

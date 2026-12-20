@@ -6,7 +6,12 @@ Die App ruft dieselben Pfade wie früher bei n8n auf:
 |---|---|
 | `bewerbung/erstellen`, `bewerbung/neu-schreiben` | `bewerbung` |
 | `lebenslauf/erstellen`, `lebenslauf/anpassen` | `lebenslauf` |
-| `coach/sitzung`, `coach/bild`, `coach/welt-karte` | `coach` |
+| `coach/sitzung`, `coach/bild`, `coach/welt-karte`, `coach/pfad`, `coach/pfad-pruefung`, `coach/konflikte`, `coach/gespraech`, `coach/strategie` | `coach` |
+| `zugang/melden`, `zugang/entscheiden` | `zugang` |
+| `stellen/suche`, `stellen/details`, `stellen/begriffe`, `stellen/einordnen` | `stellen` |
+| `gespraech/fragen`, `gespraech/rueckmeldung`, `gespraech/geschichte` | `gespraech` |
+
+`stellen/suche` und `stellen/details` rufen keine KI, sondern die öffentliche Jobsuche der Bundesagentur für Arbeit (`rest.arbeitsagentur.de`, Kennung `jobboerse-jobsuche`, siehe https://github.com/bundesAPI/jobsuche-api). Die Schnittstelle ist nicht offiziell dokumentiert und kann sich ändern. Antwortet sie anders als erwartet, zeigt die Stellensuche eine Meldung, der Rest der App läuft weiter.
 
 Basis-URL in `.env.local`:
 
@@ -25,8 +30,10 @@ supabase login
 supabase link --project-ref <dein-projekt-ref>
 
 supabase secrets set OPENAI_API_KEY=sk-...
-# optional, Standard ist gpt-4.1-mini:
-supabase secrets set OPENAI_MODEL=gpt-4.1-mini
+# optional. Standard ist gpt-6-luna für Analyse, Coach, Lebenslauf, Stellen, Gespräch.
+# Das Anschreiben selbst nutzt gpt-6.1-terra.
+# supabase secrets set OPENAI_MODEL=gpt-6-luna
+# supabase secrets set OPENAI_MODEL_ANSCHREIBEN=gpt-6.1-terra
 ```
 
 Oder im Dashboard: **Project Settings → Edge Functions → Secrets**.
@@ -39,7 +46,12 @@ Oder im Dashboard: **Project Settings → Edge Functions → Secrets**.
 supabase functions deploy bewerbung
 supabase functions deploy lebenslauf
 supabase functions deploy coach
+supabase functions deploy stellen
+supabase functions deploy gespraech
+supabase functions deploy zugang
 ```
+
+`bewerbung` und `coach` müssen nach dem Update vom 18.12.2026 neu deployed werden (Pfad-Zuordnung, Pfad-Prüfung, Rangfolge). Nach dem Modellwechsel auf gpt-6-luna / gpt-6.1-terra alle fünf KI-Functions neu deployen. Nach dem Einbau der Nutzungszählung ebenfalls alle fünf neu deployen: Jeder erfolgreiche KI-Aufruf schreibt Tokens und geschätzte Kosten nach `ki_nutzung`.
 
 ## 3. App umstellen
 
@@ -51,8 +63,31 @@ In `.env.local` `VITE_KI_BASE_URL` setzen (siehe oben), Dev-Server neu starten.
 2. Bei Fehler: Dashboard → **Edge Functions → Logs**.
 3. OpenAI-Guthaben prüfen, wenn die Logs `OpenAI antwortet mit 401/429` zeigen.
 
+## Freigabe per Mail
+
+Wer sich neu anmeldet, wartet. Du bekommst eine Mail und gibst über den Link darin frei. Dafür:
+
+1. Migration `supabase/migrations/20261218_zugang_mail.sql` im SQL-Editor ausführen.
+2. Bei [Resend](https://resend.com) ein kostenloses Konto anlegen, **mit derselben E-Mail-Adresse, die in `app_admins` steht**, und einen API-Key erzeugen. Ohne eigene Domain verschickt Resend nur an die Adresse des Kontos. Das reicht hier, weil die Mail nur an dich geht.
+3. Secrets setzen:
+
+```bash
+supabase secrets set RESEND_API_KEY=re_...
+# Eine lange Zufallsfolge, z. B. aus einem Passwort-Generator (mindestens 32 Zeichen). Unterschreibt die Links.
+supabase secrets set FREIGABE_SECRET=...
+# Adresse, unter der die App läuft. Lokal: http://localhost:5173. Gehostet: https://bewerbungsmaschine.vercel.app
+supabase secrets set APP_URL=https://bewerbungsmaschine.vercel.app
+```
+
+4. `supabase functions deploy zugang`
+
+Solange die App nur lokal läuft, funktioniert der Link aus der Mail nur auf dem Rechner, auf dem `npm run dev` läuft.
+Wer `FREIGABE_SECRET` ändert, macht alle alten Links ungültig.
+
 ## Sicherheit
 
+- Die Function `zugang` läuft ohne Gateway-Prüfung (`verify_jwt = false`), weil der Link aus der Mail ohne Login kommt. Sie prüft selbst: das Login-Token beim Melden, die Unterschrift im Link beim Entscheiden.
 - OpenAI-Schlüssel und Service-Role liegen **nur** in Function-Secrets, nie im Frontend.
 - Jede Function prüft das Login-Token (`auth.getUser`). Bewerbungen werden mit der `user_id` dieser Person angelegt.
-- RLS bleibt an; die Service-Role wird nur zum Anlegen neuer Bewerbungen genutzt.
+- RLS bleibt an; die Service-Role wird nur zum Anlegen neuer Bewerbungen und zum Schreiben der Nutzungszeilen genutzt.
+- Die Tabelle `ki_nutzung` darf der Browser nur lesen. Jede Person sieht die eigenen Zeilen, Admins alle.
