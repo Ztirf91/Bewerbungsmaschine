@@ -1,3 +1,4 @@
+import '../components/bewerbung/dokumente.css'
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useAuth } from '../auth/AuthContext'
@@ -49,11 +50,11 @@ export function LebenslaufDruckPage() {
     return () => clearTimeout(timer)
   }, [dokument, foto.geladen])
 
-  if (fehler) return <p className="p-8">{fehler}</p>
-  if (!dokument) return <p className="p-8 text-gray-600">Lebenslauf wird vorbereitet …</p>
+  if (fehler) return <p role="alert" className="p-8 text-red-100">{fehler}</p>
+  if (!dokument) return <p role="status" className="p-8 text-white">Lebenslauf wird vorbereitet …</p>
 
   return (
-    <div className="brief-umgebung">
+    <main className="brief-umgebung">
       <div className="nicht-drucken mx-auto flex max-w-[210mm] items-center justify-between gap-4 py-4 text-sm">
         <span className="text-gray-600">
           Im Druckfenster bei „Ziel“ <strong>„Als PDF speichern“</strong> wählen. Kopf- und Fußzeilen des Browsers ausschalten.
@@ -67,6 +68,6 @@ export function LebenslaufDruckPage() {
         </button>
       </div>
       <LebenslaufBlatt name={name} kontakt={kontakt} dokument={dokument} fotoUrl={foto.url} />
-    </div>
+    </main>
   )
 }

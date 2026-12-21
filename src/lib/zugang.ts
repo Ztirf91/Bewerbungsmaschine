@@ -32,7 +32,32 @@ export async function meldeZugangAn(userId: string, email: string) {
     .insert({ user_id: userId, email, status: 'angefragt' })
     .select()
     .single()
+  // 23505: Die Zeile gibt es inzwischen. Beim Start prüfen zwei Stellen gleichzeitig, beide wollen anlegen.
+  if (error?.code === '23505') return ladeEigenenZugang(userId)
   return { zugang: data as Zugang | null, error }
+}
+
+/** Alle Zugänge, neueste Anfrage zuerst. RLS gibt nur Admins mehr als die eigene Zeile. */
+export async function ladeAlleZugaenge() {
+  const { data, error } = await supabase
+    .from('zugang')
+    .select('user_id, email, status, angefragt_am, entschieden_am, notiz')
+    .order('angefragt_am', { ascending: false })
+    .limit(500)
+  return { zugaenge: (data ?? []) as Zugang[], error }
+}
+
+/**
+ * Gibt ein Konto frei oder sperrt es. Nur Admins: Die Policy „zugang admin aendern“ lässt sonst keine Zeile durch.
+ * false, wenn nichts geändert wurde.
+ */
+export async function setzeZugangStatus(userId: string, status: 'freigegeben' | 'gesperrt'): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('zugang')
+    .update({ status, entschieden_am: new Date().toISOString() })
+    .eq('user_id', userId)
+    .select('user_id')
+  return !error && (data?.length ?? 0) > 0
 }
 
 export async function binIchAdmin() {

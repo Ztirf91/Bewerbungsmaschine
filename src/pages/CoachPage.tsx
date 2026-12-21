@@ -1,6 +1,7 @@
 import { useEffect, useState, type MouseEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useAuth } from '../auth/AuthContext'
+import { Bereichsreiter } from '../coach/Bereichsreiter'
 import { BildVonDir } from '../coach/BildVonDir'
 import { CoachGespraech } from '../coach/CoachGespraech'
 import { DuAbschnitt } from '../coach/DuAbschnitt'
@@ -109,7 +110,7 @@ const meldungKlassen = {
 const REITER = [
   { id: 'gespraech', name: 'Gespräch' },
   { id: 'bild', name: 'Dein Bild' },
-  { id: 'welt', name: 'Die Welt' },
+  { id: 'welt', name: 'Arbeitswelt' },
   { id: 'ziele', name: 'Ziele und Pfade' },
   { id: 'rueck', name: 'Rückmeldungen' },
 ] as const
@@ -120,6 +121,7 @@ const ABSCHNITT_REITER: Record<string, Reiter> = {
   sternkarte: 'ziele',
   gespraech: 'gespraech',
   du: 'bild',
+  'erfahrung-eingeben': 'bild',
   welt: 'welt',
   ziele: 'ziele',
   pfade: 'ziele',
@@ -165,6 +167,7 @@ export function CoachPage() {
   const [gespraechHinweis, setGespraechHinweis] = useState<string | null>(null)
   const [neuePunkte, setNeuePunkte] = useState(0)
   const [gespraechFehler, setGespraechFehler] = useState<string | null>(null)
+  const [gespraechSpeichert, setGespraechSpeichert] = useState(false)
   const [zielSpeichert, setZielSpeichert] = useState<number | null>(null)
   // Kommt jemand mit /coach#pfade (z. B. aus der Stellensuche), öffnet sich gleich der passende Reiter.
   const [reiter, setReiter] = useState<Reiter>(() => ABSCHNITT_REITER[window.location.hash.slice(1)] ?? 'gespraech')
@@ -259,13 +262,20 @@ export function CoachPage() {
     if (!ziel) return
     setReiter(ziel)
     // Erst nach dem Umschalten ist der Abschnitt sichtbar und hat eine Position.
-    window.setTimeout(() => document.getElementById(abschnitt)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
+    window.requestAnimationFrame(() => {
+      const bereich = document.getElementById(abschnitt)
+      if (!bereich) return
+      if (bereich instanceof HTMLDetailsElement) bereich.open = true
+      bereich.tabIndex = -1
+      bereich.focus({ preventScroll: true })
+      bereich.scrollIntoView({ block: 'start' })
+    })
   }
 
   /** Links der Form #abschnitt (Kreislauf, Rücksprünge, Hinweise) wechseln den Reiter, statt ins Leere zu springen. */
   function ankerKlick(event: MouseEvent<HTMLDivElement>) {
     const href = (event.target as Element).closest('a')?.getAttribute('href')
-    if (!href?.startsWith('#')) return
+    if (!href?.startsWith('#') || !ABSCHNITT_REITER[href.slice(1)]) return
     event.preventDefault()
     geheZu(href.slice(1))
   }
@@ -343,6 +353,7 @@ export function CoachPage() {
   }
 
   async function pdfLesen(datei: File) {
+    if (eingabe.erfahrung.trim() && !window.confirm('Den bisherigen Erfahrungstext durch den Inhalt der PDF-Datei ersetzen?')) return
     setLiestPdf(true)
     setMeldung(null)
     try {
@@ -429,7 +440,9 @@ export function CoachPage() {
   async function gespraechSichern(neu: Pick<Gespraech, 'verlauf' | 'merkzettel'>) {
     setGespraech({ ...neu, aktualisiert_am: new Date().toISOString() })
     if (!userId || gespraechHinweis) return
+    setGespraechSpeichert(true)
     const { error } = await speichereGespraech(userId, neu)
+    setGespraechSpeichert(false)
     if (error) setGespraechHinweis(GESPRAECH_HINWEIS)
   }
 
@@ -465,9 +478,9 @@ export function CoachPage() {
       welt_notizen: notizen.trim().slice(0, 4000),
       rueckmeldungen: kurzeRueckmeldungen(rueckmeldungen),
     })
-    setKi(null)
     // Fehler stehen im Gespräch selbst, nicht oben auf der Seite: dort, wo die Person gerade hinsieht.
     if (ergebnis.art !== 'ok') {
+      setKi(null)
       setGespraech(vorher)
       if (ergebnis.art === 'nicht_angemeldet') {
         void abmelden().then(() => navigate('/login', { replace: true }))
@@ -475,7 +488,7 @@ export function CoachPage() {
         setGespraechFehler(ergebnis.meldung)
       } else if (ergebnis.titel === NICHT_DEPLOYED) {
         setGespraechFehler(
-          'Der Coach ist noch nicht auf dem neuesten Stand: Die Function „coach“ muss neu deployed werden (supabase functions deploy coach).',
+          'Der Coach ist gerade nicht verfügbar. Versuch es später noch einmal.',
         )
       } else {
         setGespraechFehler(`${ergebnis.titel} ${ergebnis.ursache}`)
@@ -502,6 +515,7 @@ export function CoachPage() {
       await bildSichern({ punkte, gespraech: bild.gespraech, frage: bild.frage }, '')
       setNeuePunkte(dazu)
     }
+    setKi(null)
     return true
   }
 
@@ -509,12 +523,13 @@ export function CoachPage() {
   async function zielUebernehmen(index: number) {
     const nachricht = gespraech.verlauf[index]
     if (!userId || !nachricht?.ziel || nachricht.ziel_uebernommen) return
+    setMeldung(null)
     setZielSpeichert(index)
     setGespraechFehler(null)
     const { idee, error } = await legeZielAn(userId, nachricht.ziel)
     setZielSpeichert(null)
     if (error || !idee) {
-      setGespraechFehler(speicherHinweis(error, 'Das Ziel konnte nicht angelegt werden. Bitte noch einmal versuchen.'))
+      setMeldung({ art: 'fehler', text: speicherHinweis(error, 'Das Ziel konnte nicht angelegt werden. Bitte noch einmal versuchen.') })
       return
     }
     setIdeen((liste) => [idee, ...liste])
@@ -526,6 +541,7 @@ export function CoachPage() {
 
   function gespraechLeeren() {
     if (!window.confirm('Den Verlauf leeren? Der Merkzettel und das Bild von dir bleiben erhalten.')) return
+    setGespraechFehler(null)
     setNeuePunkte(0)
     void gespraechSichern({ verlauf: [], merkzettel: gespraech.merkzettel })
   }
@@ -901,11 +917,11 @@ export function CoachPage() {
     <>
       {bild.punkte.length === 0 && (
         <p className="rounded-md bg-petrol-hell/60 px-3 py-2 text-sm text-gray-800">
-          Das Bild füllt sich im{' '}
+          Im{' '}
           <a href="#gespraech" className="font-medium text-petrol underline">
             Gespräch mit dem Coach
           </a>
-          . Was er dabei über dich vermutet, erscheint hier, und du sagst, ob es stimmt.
+          {' '}entstehen Vermutungen über deine Stärken und Wünsche. Hier entscheidest du, was zutrifft.
         </p>
       )}
       <BildVonDir
@@ -959,83 +975,48 @@ export function CoachPage() {
   const marken: Partial<Record<Reiter, number>> = { bild: offeneVermutungen, ziele: pfadeFaellig }
 
   return (
-    <div className="space-y-6" onClick={ankerKlick}>
+    <div className="space-y-5 [overflow-wrap:anywhere]" onClick={ankerKlick}>
       <div>
         <h1 className="font-titel text-2xl font-bold text-petrol-dunkel">Karrierecoach</h1>
-        <p className="mt-1 text-sm text-gray-600">
-          Vom Gespräch über dein Bild und die Arbeitswelt zu Zielen, auf die du dich festlegst.
-        </p>
       </div>
 
       {ladeFehler && <LadeFehler titel="Der Stand konnte nicht geladen werden." text={ladeFehler} />}
 
       {!ladeFehler && (
         <>
-          <section aria-label="Nächster Schritt" className="rounded-xl border border-orange/40 bg-creme/60 p-4">
-            <ol className="mb-3 flex flex-wrap gap-x-1 gap-y-2 text-xs" aria-label="Wo du stehst">
-              {STUFEN.map((stufe, index) => {
-                const nr = index + 1
-                return (
-                  <li key={stufe} className="flex items-center gap-1" aria-current={nr === schritt.stufe ? 'step' : undefined}>
-                    <span
-                      className={`flex size-5 items-center justify-center rounded-full text-[11px] font-semibold ${
-                        nr < schritt.stufe
-                          ? 'bg-petrol text-white'
-                          : nr === schritt.stufe
-                            ? 'bg-orange text-white'
-                            : 'border border-gray-300 bg-white text-gray-500'
-                      }`}
-                    >
-                      {nr}
-                    </span>
-                    <span className={nr === schritt.stufe ? 'font-semibold text-tinte' : 'text-gray-600'}>{stufe}</span>
-                    {nr < STUFEN.length && <span aria-hidden="true" className="mx-1 h-px w-4 bg-gray-300 sm:w-8" />}
-                  </li>
-                )
-              })}
-            </ol>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-xs font-medium text-orange-800">Dein nächster Schritt</p>
-                <p className="font-semibold">{schritt.titel}</p>
-                <p className="mt-0.5 text-sm text-gray-700">{schritt.text}</p>
-              </div>
+          <details className="border-l-2 border-orange bg-creme/40 px-4 text-sm">
+            <summary className="cursor-pointer py-3 text-petrol-dunkel">
+              <span className="font-medium">Phase {schritt.stufe} von {STUFEN.length} · {STUFEN[schritt.stufe - 1]}</span>
+              <span className="mt-1 block text-gray-700 sm:mt-0 sm:ml-4 sm:inline">{schritt.titel}</span>
+            </summary>
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
+              <p className="max-w-prose text-gray-700">{schritt.text}</p>
               {schritt.ziel.startsWith('/') ? (
-                <Link to={schritt.ziel} className="shrink-0 rounded-md bg-petrol px-4 py-2 text-sm font-medium text-white hover:bg-petrol-dunkel">
+                <Link to={schritt.ziel} className="font-medium text-petrol underline">
                   {schritt.knopf}
                 </Link>
               ) : (
-                <a href={`#${schritt.ziel}`} className="shrink-0 rounded-md bg-petrol px-4 py-2 text-sm font-medium text-white hover:bg-petrol-dunkel">
+                <a href={`#${schritt.ziel}`} className="font-medium text-petrol underline">
                   {schritt.knopf}
                 </a>
               )}
+              <ol className="flex w-full flex-wrap gap-x-4 gap-y-1 text-sm text-gray-600" aria-label="Phasen im Coaching">
+                {STUFEN.map((stufe, index) => (
+                  <li key={stufe} aria-current={index + 1 === schritt.stufe ? 'step' : undefined} className="aria-[current=step]:font-semibold aria-[current=step]:text-petrol-dunkel">
+                    {index + 1}. {stufe}
+                  </li>
+                ))}
+              </ol>
             </div>
-          </section>
+          </details>
 
-          <div className="flex flex-wrap gap-1 border-b border-gray-200" role="tablist" aria-label="Bereiche des Karrierecoachs">
-            {REITER.map(({ id, name }) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                id={`reiter-${id}`}
-                aria-selected={reiter === id}
-                aria-controls={`bereich-${id}`}
-                onClick={() => setReiter(id)}
-                className={[
-                  '-mb-px flex items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium sm:px-4',
-                  reiter === id ? 'border-petrol text-petrol' : 'border-transparent text-gray-600 hover:text-gray-900',
-                ].join(' ')}
-              >
-                {name}
-                {(marken[id] ?? 0) > 0 && (
-                  <span className="rounded-full bg-orange px-1.5 text-xs font-semibold text-white" aria-label={`${marken[id]} offen`}>
-                    {marken[id]}
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
+          <Bereichsreiter<Reiter>
+            label="Bereiche des Karrierecoachs"
+            optionen={REITER}
+            aktiv={reiter}
+            onWahl={setReiter}
+            offen={marken}
+          />
         </>
       )}
 
@@ -1048,100 +1029,101 @@ export function CoachPage() {
       {/* Alle Bereiche bleiben eingebaut und werden nur ausgeblendet. So gehen Eingaben beim Wechsel nicht verloren. */}
       {!ladeFehler && (
         <>
-          <div id="bereich-gespraech" role="tabpanel" aria-labelledby="reiter-gespraech" hidden={reiter !== 'gespraech'}>
-          <CoachGespraech
-            gespraech={gespraech}
-            onSenden={gespraechSenden}
-            onMerkzettel={(text) => void gespraechSichern({ verlauf: gespraech.verlauf, merkzettel: text })}
-            onZiel={(index) => void zielUebernehmen(index)}
-            zielSpeichert={zielSpeichert}
-            onLeeren={gespraechLeeren}
-            arbeitet={ki === 'gespraech'}
-            gesperrt={beschaeftigt}
-            hinweis={gespraechHinweis}
-            fehler={gespraechFehler}
-            neuePunkte={neuePunkte}
-          />
+          <div id="bereich-gespraech" role="tabpanel" tabIndex={0} aria-labelledby="reiter-gespraech" hidden={reiter !== 'gespraech'}>
+            <CoachGespraech
+              gespraech={gespraech}
+              onSenden={gespraechSenden}
+              onMerkzettel={(text) => void gespraechSichern({ verlauf: gespraech.verlauf, merkzettel: text })}
+              onZiel={(index) => void zielUebernehmen(index)}
+              zielSpeichert={zielSpeichert}
+              onLeeren={gespraechLeeren}
+              arbeitet={ki === 'gespraech'}
+              gesperrt={beschaeftigt || zielSpeichert !== null || gespraechSpeichert}
+              speichert={gespraechSpeichert}
+              hinweis={gespraechHinweis}
+              fehler={gespraechFehler}
+              neuePunkte={neuePunkte}
+            />
           </div>
-          <div id="bereich-bild" role="tabpanel" aria-labelledby="reiter-bild" hidden={reiter !== 'bild'}>
-          <DuAbschnitt
-            eingabe={eingabe}
-            onChange={setEingabe}
-            onSpeichern={standSpeichern}
-            onStandWaehlen={standWaehlen}
-            onPdf={(datei) => void pdfLesen(datei)}
-            staende={staende}
-            aktiverStand={aktiverStand}
-            geaendert={geaendert}
-            speichert={speichertDu}
-            liestPdf={liestPdf}
-            gesperrt={beschaeftigt}
-            denkpartner={denkpartner}
-            formularOffen={false}
-            erfahrungAusProfil={erfahrungAusProfil}
-          />
+          <div id="bereich-bild" role="tabpanel" tabIndex={0} aria-labelledby="reiter-bild" hidden={reiter !== 'bild'}>
+            <DuAbschnitt
+              eingabe={eingabe}
+              onChange={setEingabe}
+              onSpeichern={standSpeichern}
+              onStandWaehlen={standWaehlen}
+              onPdf={(datei) => void pdfLesen(datei)}
+              staende={staende}
+              aktiverStand={aktiverStand}
+              geaendert={geaendert}
+              speichert={speichertDu}
+              liestPdf={liestPdf}
+              gesperrt={beschaeftigt}
+              denkpartner={denkpartner}
+              formularOffen={false}
+              erfahrungAusProfil={erfahrungAusProfil}
+            />
           </div>
-          <div id="bereich-welt" role="tabpanel" aria-labelledby="reiter-welt" hidden={reiter !== 'welt'}>
-          <WeltAbschnitt
-            karten={karten}
-            notizen={notizen}
-            text={text}
-            offen={offen}
-            onNotizen={setNotizen}
-            onText={setText}
-            onOffen={setOffen}
-            onNotizenSpeichern={() => void weltSichern({ notizen, text, offen }, 'Notizen gespeichert.', 'notizen')}
-            onEinschaetzungSpeichern={() =>
-              void weltSichern({ notizen, text, offen }, 'Einschätzung gespeichert.', 'einschaetzung')
-            }
-            notizenGeaendert={notizen !== weltGespeichert.notizen}
-            einschaetzungGeaendert={text !== weltGespeichert.text || offen !== weltGespeichert.offen}
-            speichertNotizen={speichertNotizen}
-            speichertEinschaetzung={speichertEinschaetzung}
-            gesperrt={beschaeftigt}
-          />
+          <div id="bereich-welt" role="tabpanel" tabIndex={0} aria-labelledby="reiter-welt" hidden={reiter !== 'welt'}>
+            <WeltAbschnitt
+              karten={karten}
+              notizen={notizen}
+              text={text}
+              offen={offen}
+              onNotizen={setNotizen}
+              onText={setText}
+              onOffen={setOffen}
+              onNotizenSpeichern={() => void weltSichern({ notizen, text, offen }, 'Notizen gespeichert.', 'notizen')}
+              onEinschaetzungSpeichern={() =>
+                void weltSichern({ notizen, text, offen }, 'Einschätzung gespeichert.', 'einschaetzung')
+              }
+              notizenGeaendert={notizen !== weltGespeichert.notizen}
+              einschaetzungGeaendert={text !== weltGespeichert.text || offen !== weltGespeichert.offen}
+              speichertNotizen={speichertNotizen}
+              speichertEinschaetzung={speichertEinschaetzung}
+              gesperrt={beschaeftigt}
+            />
           </div>
-          <div id="bereich-ziele" role="tabpanel" aria-labelledby="reiter-ziele" hidden={reiter !== 'ziele'} className="space-y-8">
-          <Sternkarte ziele={ziele} />
-          <StrategieAbschnitt
-            ideen={ideen}
-            onSpeichern={(id, aenderung) => void ideeSpeichern(id, aenderung)}
-            onFestlegen={
-              gruppiereIdeen(ideen).pfade.length < PFAD_GRENZE ? (idee, aenderung) => void direktFestlegen(idee, aenderung) : undefined
-            }
-            onVorschlagen={() => void vorschlagen()}
-            speichertId={speichertId}
-            schlaegtVor={schlaegtVor}
-            kannVorschlagen={eingabe.erfahrung.trim().length >= ERFAHRUNG_MIN && !beschaeftigt}
-            schonWas={ideen.length > 0}
-          />
-          <PfadeAbschnitt
-            ideen={ideen}
-            rueckmeldungen={rueckmeldungen}
-            onFestlegen={(idee) => void pfadFestlegen(idee)}
-            onLoesen={pfadLoesen}
-            onHaupt={pfadHaupt}
-            onSpeichern={pfadSpeichern}
-            onVorschlag={pfadVorschlag}
-            onPruefungLesen={pfadPruefungLesen}
-            onPruefung={pfadPruefen}
-            onEtappen={etappenSpeichern}
-            onStrategie={(idee) => void strategieEntwickeln(idee)}
-            onProfiltext={profiltextSchreiben}
-            staerken={bild.punkte.filter((punkt) => punkt.bereich === 'koennen' && giltAlsGesichert(punkt)).map((punkt) => punkt.text).slice(0, 12)}
-            erfahrung={eingabe.erfahrung}
-            speichertId={speichertId}
-            kiFuer={typeof ki === 'object' && ki !== null && 'pfadFuer' in ki ? ki.pfadFuer : null}
-            gesperrt={beschaeftigt}
-          />
-          <StrategieFokus ziel={ziele[0] ?? null} eingabe={eingabe} />
+          <div id="bereich-ziele" role="tabpanel" tabIndex={0} aria-labelledby="reiter-ziele" hidden={reiter !== 'ziele'} className="space-y-8">
+            <Sternkarte ziele={ziele} />
+            <StrategieAbschnitt
+              ideen={ideen}
+              onSpeichern={(id, aenderung) => void ideeSpeichern(id, aenderung)}
+              onFestlegen={
+                gruppiereIdeen(ideen).pfade.length < PFAD_GRENZE ? (idee, aenderung) => void direktFestlegen(idee, aenderung) : undefined
+              }
+              onVorschlagen={() => void vorschlagen()}
+              speichertId={speichertId}
+              schlaegtVor={schlaegtVor}
+              kannVorschlagen={eingabe.erfahrung.trim().length >= ERFAHRUNG_MIN && !beschaeftigt}
+              schonWas={ideen.length > 0}
+            />
+            <PfadeAbschnitt
+              ideen={ideen}
+              rueckmeldungen={rueckmeldungen}
+              onFestlegen={(idee) => void pfadFestlegen(idee)}
+              onLoesen={pfadLoesen}
+              onHaupt={pfadHaupt}
+              onSpeichern={pfadSpeichern}
+              onVorschlag={pfadVorschlag}
+              onPruefungLesen={pfadPruefungLesen}
+              onPruefung={pfadPruefen}
+              onEtappen={etappenSpeichern}
+              onStrategie={(idee) => void strategieEntwickeln(idee)}
+              onProfiltext={profiltextSchreiben}
+              staerken={bild.punkte.filter((punkt) => punkt.bereich === 'koennen' && giltAlsGesichert(punkt)).map((punkt) => punkt.text).slice(0, 12)}
+              erfahrung={eingabe.erfahrung}
+              speichertId={speichertId}
+              kiFuer={typeof ki === 'object' && ki !== null && 'pfadFuer' in ki ? ki.pfadFuer : null}
+              gesperrt={beschaeftigt}
+            />
+            <StrategieFokus ziel={ziele[0] ?? null} eingabe={eingabe} />
           </div>
-          <div id="bereich-rueck" role="tabpanel" aria-labelledby="reiter-rueck" hidden={reiter !== 'rueck'}>
-          <ErfahrungAbschnitt eintraege={rueckmeldungen} fehler={erfahrungFehler} />
+          <div id="bereich-rueck" role="tabpanel" tabIndex={0} aria-labelledby="reiter-rueck" hidden={reiter !== 'rueck'}>
+            <ErfahrungAbschnitt eintraege={rueckmeldungen} fehler={erfahrungFehler} />
           </div>
 
           <details className="rounded-lg border border-gray-200 bg-white p-4">
-            <summary className="cursor-pointer text-sm font-medium">Überblick: So hängt alles zusammen</summary>
+            <summary className="cursor-pointer text-sm font-medium">So hängt alles zusammen</summary>
             <div className="mt-4">
               <Kreislauf
                 stand={kreislaufStand(rueckmeldungen, duAm, weltAm, ziele[0] ?? null)}
@@ -1150,14 +1132,12 @@ export function CoachPage() {
                 ziele={ziele}
               />
             </div>
+            <p className="mt-4 text-sm text-gray-600">
+              Die Methoden orientieren sich an Tim Urban (Wait But Why, 2018) und 80.000 Hours.
+            </p>
           </details>
         </>
       )}
-
-      <p className="text-xs text-gray-500">
-        Want-Box und Schnittmenge folgen Tim Urban (Wait But Why, 2018); „was die Welt braucht“ und Versuche auch 80.000
-        Hours. Deren Texte und Grafiken sind hier nicht eingebaut.
-      </p>
     </div>
   )
 }

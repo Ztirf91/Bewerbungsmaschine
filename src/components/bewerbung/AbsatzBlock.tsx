@@ -48,12 +48,12 @@ export function AbsatzBlock(props: Props) {
       onBlur={() => onZeigen?.(false)}
     >
       <div className="blatt-rand">
-        <span className="min-w-0 truncate" title={leitsatz || undefined}>
+        <span className="min-w-0" title={leitsatz || undefined}>
           <span className="font-semibold text-gray-600">{nr}</span>
           {leitsatz && <span> · {leitsatz}</span>}
           {belegt ? <span className="text-petrol"> · belegt {belegt === 1 ? 'eine Anforderung' : `${belegt} Anforderungen`}</span> : null}
         </span>
-        <span className="flex shrink-0 items-center gap-2">
+        <span className="flex flex-wrap items-center gap-2">
           {vorher !== undefined && !arbeitet && (
             <>
               <span className="text-green-700">von der KI überarbeitet</span>
@@ -67,12 +67,13 @@ export function AbsatzBlock(props: Props) {
             onClick={() => onMarkieren(!markiert)}
             disabled={arbeitet}
             aria-pressed={markiert}
+            aria-label={markiert ? `Markierung aufheben für Absatz ${nr}` : `Überarbeiten von Absatz ${nr}`}
             className={[
-              'rounded-full border px-2 py-0.5 font-medium',
+              'min-h-10 rounded-md border px-2 py-0.5 font-medium',
               markiert ? 'border-petrol bg-petrol text-white' : 'border-gray-300 bg-white text-gray-700 hover:border-petrol',
             ].join(' ')}
           >
-            {markiert ? '✓ markiert' : '✨ überarbeiten'}
+            {markiert ? 'Markierung aufheben' : 'Überarbeiten'}
           </button>
         </span>
       </div>
@@ -83,7 +84,8 @@ export function AbsatzBlock(props: Props) {
         <div className="blatt-zettel">
           <input
             className="w-full rounded-md border border-petrol-rand bg-white px-2.5 py-1.5 text-sm"
-            placeholder="Wie soll der Absatz werden? z. B. „kürzer, mit dem Beispiel aus dem Ministerium“"
+            aria-label={`Änderungswunsch für Absatz ${nr}`}
+            placeholder="Was möchtest du ändern?"
             value={wunsch}
             disabled={arbeitet}
             onChange={(e) => onWunsch(e.target.value)}
@@ -95,7 +97,7 @@ export function AbsatzBlock(props: Props) {
                 type="button"
                 disabled={arbeitet}
                 onClick={() => schnellwahl(begriff)}
-                className="rounded-full border border-gray-300 bg-white px-2 py-0.5 text-xs hover:bg-gray-100"
+                className="min-h-10 rounded-md border border-gray-300 bg-white px-2 py-0.5 text-xs hover:bg-gray-100"
               >
                 + {begriff}
               </button>

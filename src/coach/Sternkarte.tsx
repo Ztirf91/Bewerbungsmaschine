@@ -56,10 +56,12 @@ export function Sternkarte({ ziele }: { ziele: Idee[] }) {
     <section id="sternkarte" className="scroll-mt-24 space-y-3 rounded-xl border border-gray-200 bg-white p-4 sm:p-6">
       <div>
         <h2 className="text-xl font-semibold">Deine Sternkarte</h2>
-        <p className="mt-1 text-sm text-gray-600">
-          Links stehst du heute (A). Jeder Stern ist ein Ziel, die Länge der Bahn zeigt die Entfernung, die Punkte sind die
-          Etappen dorthin. Ein Ziel reicht zum Losgehen. {PFAD_RICHTWERT} sind ein guter Richtwert, mehr sind erlaubt.
-        </p>
+        {ziele.length > 0 && (
+          <p className="mt-1 text-sm text-gray-600">
+            Du startest links bei A. Jeder Stern ist ein Ziel, die Punkte sind deine Etappen.
+            Die Länge der Bahn zeigt die geschätzte Entfernung. {PFAD_RICHTWERT} Ziele sind ein Richtwert.
+          </p>
+        )}
       </div>
 
       {ziele.length === 0 ? (

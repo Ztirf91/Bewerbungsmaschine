@@ -62,17 +62,16 @@ export function DuAbschnitt({
   return (
     <section id="du" className="scroll-mt-24 space-y-4 rounded-lg border border-gray-200 bg-white p-4 sm:p-6">
       <div>
-        <h2 className="text-xl font-semibold">Wollen · Wer du bist</h2>
+        <h2 className="text-xl font-semibold">Was dir wichtig ist</h2>
         <p className="mt-1 text-sm text-gray-600">
-          Die Want-Box: was dich interessiert, worin du gut bist, was dich antreibt, dein Rahmen und deine Grenzen. Ein
-          sich änderndes Du – nach einer Rückmeldung lohnt ein neuer Blick.
+          Hier kannst du festhalten, was dich interessiert, worin du gut bist und was du für deinen Alltag brauchst.
         </p>
       </div>
 
       {denkpartner}
 
-      <details open={formularOffen} className="rounded-lg border border-gray-200 p-4">
-        <summary className="cursor-pointer font-medium">Selbst eintragen: Lebenslauftext und Rahmen</summary>
+      <details id="erfahrung-eingeben" open={formularOffen} className="rounded-lg border border-gray-200 p-4">
+        <summary className="cursor-pointer font-medium">Erfahrung und Rahmenbedingungen eintragen</summary>
         <div className="mt-4 space-y-4">
           {erfahrungAusProfil && (
             <p className="rounded-md bg-petrol-hell px-3 py-2 text-sm text-gray-800">
@@ -100,7 +99,7 @@ export function DuAbschnitt({
               onChange={(e) => setze('erfahrung', e.target.value)}
               rows={8}
               className={feld}
-              disabled={gesperrt}
+              disabled={gesperrt || liestPdf}
             />
           </Eingabefeld>
 
@@ -111,7 +110,7 @@ export function DuAbschnitt({
                 type="file"
                 accept="application/pdf,.pdf"
                 disabled={gesperrt || liestPdf}
-                className="mt-1 block text-sm"
+                className="mt-1 block w-full min-w-0 text-sm"
                 onChange={(e) => {
                   const datei = e.target.files?.[0]
                   e.target.value = ''
@@ -209,7 +208,7 @@ export function DuAbschnitt({
             />
           </Eingabefeld>
 
-          <button type="button" onClick={onSpeichern} disabled={!geaendert || speichert || gesperrt} className={knopf}>
+          <button type="button" onClick={onSpeichern} disabled={!geaendert || speichert || gesperrt || liestPdf} className={knopf}>
             {speichert ? 'Wird gespeichert …' : 'Stand speichern'}
           </button>
 

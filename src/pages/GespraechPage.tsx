@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
+import { Bereichsreiter } from '../coach/Bereichsreiter'
+import { feld } from '../coach/klassen'
 import { LadeFehler, Ladehinweis } from '../components/Ladehinweis'
 import { PassungsKennzeichen } from '../components/Passung'
 import { ladeGeschichten } from '../gespraech/daten'
@@ -16,8 +18,8 @@ import type { BewerbungStatus, Geschichte, GespraechKurz } from '../types'
 const REITER = [
   { id: 'plan', name: 'Plan' },
   { id: 'ueben', name: 'Üben' },
-  { id: 'geschichten', name: 'Beispielgeschichten' },
-  { id: 'danach', name: 'Nach dem Gespräch' },
+  { id: 'geschichten', name: 'Beispiele' },
+  { id: 'danach', name: 'Rückblick' },
 ] as const
 type Reiter = (typeof REITER)[number]['id']
 
@@ -41,7 +43,9 @@ export function GespraechPage() {
   const [liste, setListe] = useState<GespraechKurz[]>([])
   const [laedt, setLaedt] = useState(true)
   const [fehler, setFehler] = useState(false)
-  const [gewaehlt, setGewaehlt] = useState<string | null>(null)
+  const [suche, setSuche] = useSearchParams()
+  const gewaehlt = suche.get('bewerbung')
+
   const [geschichten, setGeschichten] = useState<Geschichte[]>([])
   const [geschichtenFehlen, setGeschichtenFehlen] = useState(false)
 
@@ -55,7 +59,6 @@ export function GespraechPage() {
       else {
         const geordnet = [...gespraeche].sort(sortiere)
         setListe(geordnet)
-        setGewaehlt(geordnet[0]?.id ?? null)
       }
       setLaedt(false)
     })
@@ -64,7 +67,14 @@ export function GespraechPage() {
     }
   }, [])
 
-  const aktuell = liste.find((eintrag) => eintrag.id === gewaehlt) ?? null
+  const auswahl = liste.find((eintrag) => eintrag.id === gewaehlt)
+  const aktuell = auswahl ?? liste[0]
+
+  function waehle(id: string) {
+    const neu = new URLSearchParams(suche)
+    neu.set('bewerbung', id)
+    setSuche(neu, { replace: true })
+  }
 
   function anzeigeGespeichert(id: string, text: string) {
     setListe((alt) => alt.map((eintrag) => (eintrag.id === id ? { ...eintrag, job_text: text } : eintrag)))
@@ -86,59 +96,76 @@ export function GespraechPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 [overflow-wrap:anywhere]">
       <div>
-        <h1 className="text-2xl font-semibold">Bewerbungsgespräch-Vorbereitung</h1>
-        <p className="mt-1 text-gray-600">
-          Ein Plan für die Zeit bis zum Termin, ein Probegespräch mit Rückmeldung, deine Beispielgeschichten und die
-          Nachbereitung. Alles gefüllt mit deiner Anzeige, deinem Anschreiben und der Analyse.
+        <h1 className="text-2xl font-semibold">Gespräch vorbereiten</h1>
+        <p className="mt-2 max-w-prose text-gray-600">
+          Plane deine Vorbereitung, übe Antworten und halte fest, was du aus dem Gespräch mitnimmst.
         </p>
       </div>
 
-      {liste.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-gray-300 bg-white p-8 text-center">
-          <p className="mb-2 font-medium">Noch keine Bewerbung</p>
-          <p className="text-sm text-gray-600">
-            Die Vorbereitung entsteht mit dem Anschreiben. Lege unter{' '}
-            <Link to="/neu" className="text-petrol underline">
-              Neue Bewerbung
-            </Link>{' '}
-            einen Entwurf an.
+      {gewaehlt && !auswahl && aktuell && (
+        <p role="status" className="rounded-md bg-amber-50 p-3 text-sm text-amber-950">
+          Die verlinkte Bewerbung ist nicht verfügbar. Du siehst die erste Bewerbung deiner Liste.
+        </p>
+      )}
+
+      {!aktuell ? (
+        <div className="space-y-3 border-t border-tinte/15 pt-6">
+          <h2 className="font-titel text-2xl text-petrol-dunkel">Noch keine Bewerbung</h2>
+          <p className="max-w-prose text-gray-600">
+            Lege zuerst einen Entwurf an. Schon vor der Einladung kannst du dich auf die Stelle vorbereiten.
           </p>
+          <Link to="/neu" className="inline-flex min-h-11 items-center rounded-md bg-petrol px-4 text-sm font-medium text-white hover:bg-petrol-dunkel">
+            Bewerbung anlegen
+          </Link>
         </div>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-[16rem_1fr]">
-          <ul className="flex gap-2 overflow-x-auto lg:block lg:space-y-2">
-            {liste.map((eintrag) => (
-              <li key={eintrag.id} className="shrink-0 lg:shrink">
-                <button
-                  type="button"
-                  onClick={() => setGewaehlt(eintrag.id)}
-                  aria-current={eintrag.id === gewaehlt ? 'true' : undefined}
-                  className={`w-full rounded-md border px-3 py-2 text-left text-sm ${
-                    eintrag.id === gewaehlt ? 'border-petrol bg-petrol/10' : 'border-gray-200 bg-white hover:bg-gray-50'
-                  }`}
-                >
-                  <span className="block font-medium">{eintrag.firma || 'Ohne Firma'}</span>
-                  <span className="block text-gray-600">{eintrag.stelle || 'Ohne Stelle'}</span>
-                  {eintrag.interview_termin && (
-                    <span className="mt-1 block text-xs text-petrol">{formatiereDatumZeit(eintrag.interview_termin)}</span>
-                  )}
-                </button>
-              </li>
-            ))}
-          </ul>
-          {aktuell && (
-            <Vorbereitung
-              key={aktuell.id}
-              eintrag={aktuell}
-              onAnzeigeGespeichert={(text) => anzeigeGespeichert(aktuell.id, text)}
-              onAenderung={(aenderung) => aktualisiere(aktuell.id, aenderung)}
-              geschichten={geschichten}
-              geschichtenFehlen={geschichtenFehlen}
-              onGeschichten={setGeschichten}
-            />
+        <div className={liste.length > 1 ? 'grid gap-6 lg:grid-cols-[minmax(12rem,24%)_minmax(0,1fr)]' : 'max-w-4xl'}>
+          {liste.length > 1 && (
+            <div className="min-w-0">
+              <label className="block text-sm font-medium lg:hidden">
+                Bewerbung auswählen
+                <select className={`${feld} mt-1 min-h-11`} value={aktuell.id} onChange={(event) => waehle(event.target.value)}>
+                  {liste.map((eintrag) => (
+                    <option key={eintrag.id} value={eintrag.id}>
+                      {eintrag.firma || 'Ohne Firma'} · {eintrag.stelle || 'Ohne Stelle'}
+                      {eintrag.interview_termin && ` · ${formatiereDatumZeit(eintrag.interview_termin)}`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <ul aria-label="Bewerbungen" className="hidden max-h-[60dvh] space-y-1 overflow-y-auto p-1 lg:block">
+                {liste.map((eintrag) => (
+                  <li key={eintrag.id}>
+                    <button
+                      type="button"
+                      onClick={() => waehle(eintrag.id)}
+                      aria-current={eintrag.id === aktuell.id ? 'true' : undefined}
+                      className={`w-full rounded-md border px-3 py-2 text-left text-sm ${
+                        eintrag.id === aktuell.id ? 'border-petrol bg-petrol/10' : 'border-transparent hover:bg-petrol-hell'
+                      }`}
+                    >
+                      <span className="block font-medium">{eintrag.firma || 'Ohne Firma'}</span>
+                      <span className="block text-gray-600">{eintrag.stelle || 'Ohne Stelle'}</span>
+                      {eintrag.interview_termin && (
+                        <span className="mt-1 block text-xs text-petrol">{formatiereDatumZeit(eintrag.interview_termin)}</span>
+                      )}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
+          <Vorbereitung
+            key={aktuell.id}
+            eintrag={aktuell}
+            onAnzeigeGespeichert={(text) => anzeigeGespeichert(aktuell.id, text)}
+            onAenderung={(aenderung) => aktualisiere(aktuell.id, aenderung)}
+            geschichten={geschichten}
+            geschichtenFehlen={geschichtenFehlen}
+            onGeschichten={setGeschichten}
+          />
         </div>
       )}
     </div>
@@ -182,51 +209,45 @@ function Vorbereitung({ eintrag, onAnzeigeGespeichert, onAenderung, geschichten,
           Zur Bewerbung
         </Link>
       </div>
-      <Unterlagen eintrag={eintrag} onAnzeigeGespeichert={onAnzeigeGespeichert} />
+      <details className="border-y border-tinte/15 pb-0 open:pb-4" open={!eintrag.job_text?.trim()}>
+        <summary className="cursor-pointer py-3 text-sm font-medium text-petrol">
+          Stellenanzeige und Anschreiben
+        </summary>
+        <Unterlagen eintrag={eintrag} onAnzeigeGespeichert={onAnzeigeGespeichert} />
+      </details>
 
-      <div className="flex flex-wrap gap-1 border-b border-gray-200" role="tablist" aria-label="Teile der Vorbereitung">
-        {REITER.map(({ id, name }) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={reiter === id}
-            onClick={() => setReiter(id)}
-            className={[
-              '-mb-px border-b-2 px-3 py-2 text-sm font-medium',
-              reiter === id ? 'border-petrol text-petrol' : 'border-transparent text-gray-600 hover:text-gray-900',
-            ].join(' ')}
-          >
-            {name}
-          </button>
-        ))}
+      <Bereichsreiter<Reiter>
+        label="Teile der Vorbereitung"
+        optionen={REITER}
+        aktiv={reiter}
+        onWahl={setReiter}
+      />
+
+      <div id="bereich-plan" role="tabpanel" aria-labelledby="reiter-plan" tabIndex={0} hidden={reiter !== 'plan'} className="space-y-4">
+        {!eintrag.passungsplan && (
+          <p className="text-sm text-gray-600">
+            Ohne Stellenanalyse enthält der Plan noch keine Vorschläge aus deinem Lebenslauf.
+          </p>
+        )}
+        <Vorbereitungsplan eintrag={eintrag} />
       </div>
-
-      {reiter === 'plan' && (
-        <>
-          {!eintrag.passungsplan && (
-            <p className="text-sm text-gray-600">
-              Zu dieser Bewerbung gibt es noch keine Analyse. Der Plan gilt trotzdem, nur ohne Vorschläge aus deinem
-              Lebenslauf.
-            </p>
-          )}
-          <Vorbereitungsplan eintrag={eintrag} />
-        </>
-      )}
-      {reiter === 'ueben' && (
+      <div id="bereich-ueben" role="tabpanel" aria-labelledby="reiter-ueben" tabIndex={0} hidden={reiter !== 'ueben'}>
         <Probegespraech
           eintrag={eintrag}
           geschichten={geschichten}
           onGespeichert={(uebung) => onAenderung({ uebung })}
-          onZuGeschichten={() => setReiter('geschichten')}
+          onZuGeschichten={() => {
+            setReiter('geschichten')
+            document.getElementById('reiter-geschichten')?.focus()
+          }}
         />
-      )}
-      {reiter === 'geschichten' && (
+      </div>
+      <div id="bereich-geschichten" role="tabpanel" aria-labelledby="reiter-geschichten" tabIndex={0} hidden={reiter !== 'geschichten'}>
         <Geschichten geschichten={geschichten} tabelleFehlt={geschichtenFehlen} onAenderung={onGeschichten} />
-      )}
-      {reiter === 'danach' && (
+      </div>
+      <div id="bereich-danach" role="tabpanel" aria-labelledby="reiter-danach" tabIndex={0} hidden={reiter !== 'danach'}>
         <NachbereitungAbschnitt eintrag={eintrag} onGespeichert={(nachbereitung) => onAenderung({ nachbereitung })} />
-      )}
+      </div>
     </div>
   )
 }

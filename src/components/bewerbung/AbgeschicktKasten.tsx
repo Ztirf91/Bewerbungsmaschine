@@ -45,15 +45,14 @@ export function AbgeschicktKasten({ bewerbung, onAbschicken, feier }: Props) {
   }
 
   return (
-    <section className="rounded-xl border-2 border-petrol bg-petrol-hell/50 p-4">
+    <section className="rounded-lg border border-petrol bg-petrol-hell/50 p-4">
       <h2 className="text-lg font-semibold">Abgeschickt?</h2>
       <p className="mt-1 text-sm text-gray-700">
-        Die App verschickt nichts selbst. Wenn die Bewerbung raus ist, halt es hier fest: Der Status wechselt auf
-        „Beworben“ mit dem heutigen Datum, und der Tracker erinnert dich in 14 Tagen ans Nachfassen.
+        Verschicke die Unterlagen selbst. Hier setzt du den Status auf „Beworben“. Falls noch kein nächster Schritt geplant ist, erinnert dich der Tracker in 14 Tagen ans Nachfassen.
       </p>
       <div className="mt-3 flex flex-wrap items-end gap-3">
         <label className="text-sm">
-          <span className="mb-1 block font-medium">Worüber?</span>
+          <span className="mb-1 block font-medium">Versandweg</span>
           <select
             value={kanal}
             onChange={(event) => setKanal(event.target.value as Kanal | '')}

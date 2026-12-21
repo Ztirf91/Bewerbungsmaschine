@@ -73,18 +73,20 @@ async function sendeMail(an: string[], betreff: string, inhaltHtml: string, inha
       text: inhaltText,
     }),
     signal: AbortSignal.timeout(15_000),
-  })
-  if (!res.ok) console.error('resend', res.status)
-  return res.ok
+  }).catch(() => null)
+  // Keine Antwort (Zeitüberschreitung, Netz) zählt wie eine Absage, damit melden() die Belegung zurücknimmt.
+  if (!res?.ok) console.error('resend', res?.status ?? 'keine Antwort')
+  return res?.ok === true
 }
 
 /** Die angemeldete Person meldet sich im Wartezimmer. Der Betreiber bekommt höchstens eine Mail am Tag dazu. */
 async function melden(req: Request): Promise<Response> {
   const kopf = req.headers.get('Authorization') ?? ''
   const token = kopf.startsWith('Bearer ') ? kopf.slice(7) : ''
+  if (!token) return fehler(401, 'nicht_angemeldet', 'Bitte neu anmelden.')
   const admin = adminClient()
   const { data: nutzer, error: loginFehler } = await admin.auth.getUser(token)
-  if (!token || loginFehler || !nutzer.user) return fehler(401, 'nicht_angemeldet', 'Bitte neu anmelden.')
+  if (loginFehler || !nutzer.user) return fehler(401, 'nicht_angemeldet', 'Bitte neu anmelden.')
 
   const { data: zeile, error } = await admin
     .from('zugang')
@@ -97,9 +99,23 @@ async function melden(req: Request): Promise<Response> {
     return antwort(200, { gemeldet: true })
   }
 
-  const { data: admins } = await admin.from('app_admins').select('email').limit(5)
+  const { data: admins, error: adminFehler } = await admin.from('app_admins').select('email').limit(5)
+  if (adminFehler) throw new Error(`app_admins: ${adminFehler.message}`)
   const an = (admins ?? []).map((eintrag) => String(eintrag.email)).filter((adresse) => adresse.includes('@'))
   if (an.length === 0) throw new Error('In app_admins steht keine E-Mail-Adresse')
+
+  // Die Mail erst für sich belegen, dann verschicken. Jede der beiden Änderungen trifft höchstens einmal:
+  // Kommen mehrere Aufrufe gleichzeitig, verschickt nur einer. Sonst ließe sich die Grenze von einer Mail am Tag umgehen.
+  const jetzt = new Date().toISOString()
+  const userId = nutzer.user.id
+  const belege = () => admin.from('zugang').update({ gemeldet_am: jetzt }).eq('user_id', userId).eq('status', 'angefragt')
+  let { data: belegt, error: belegFehler } = await belege().is('gemeldet_am', null).select('user_id')
+  if (!belegFehler && !belegt?.length) {
+    const grenze = new Date(Date.now() - MAIL_ABSTAND_MS).toISOString()
+    ;({ data: belegt, error: belegFehler } = await belege().lt('gemeldet_am', grenze).select('user_id'))
+  }
+  if (belegFehler) throw new Error(`zugang: ${belegFehler.message}`)
+  if (!belegt?.length) return antwort(200, { gemeldet: true })
 
   const wer = String(zeile.email)
   const freigeben = await link(nutzer.user.id, 'freigeben')
@@ -121,9 +137,11 @@ async function melden(req: Request): Promise<Response> {
     </div>`,
     `${wer} hat sich bei der Bewerbungsmaschine angemeldet und wartet auf deine Freigabe.\n\nFreigeben: ${freigeben}\n\nSperren: ${sperren}\n\nDie Links bleiben gültig. Leite die Mail nicht weiter.`,
   )
-  if (!ok) return fehler(502, 'mail_fehler', 'Die Mail an den Betreiber konnte nicht verschickt werden.')
-
-  await admin.from('zugang').update({ gemeldet_am: new Date().toISOString() }).eq('user_id', nutzer.user.id)
+  if (!ok) {
+    // Belegung zurücknehmen, damit der nächste Versuch wieder eine Mail auslösen darf.
+    await admin.from('zugang').update({ gemeldet_am: zeile.gemeldet_am ?? null }).eq('user_id', userId).eq('gemeldet_am', jetzt)
+    return fehler(502, 'mail_fehler', 'Die Mail an den Betreiber konnte nicht verschickt werden.')
+  }
   return antwort(200, { gemeldet: true })
 }
 

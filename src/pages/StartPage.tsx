@@ -1,76 +1,90 @@
+import { useState } from 'react'
 import { Link } from 'react-router'
+import { ArrowDown, ArrowRight, ArrowUp, ChevronRight, Compass, FileText, ListChecks, MessagesSquare, PenLine, Search } from 'lucide-react'
+import { Marke } from '../components/Marke'
 import { MaschinenBild } from '../maschine/MaschinenBild'
 
-// Öffentliche Startseite vor dem Login. Zeigt, was die App ist, und führt zu Anmeldung oder Zugangsanfrage.
-// Kein Zugriff auf Daten und kein KI-Aufruf: Hier gibt es nichts, was eine Freigabe bräuchte.
-
-// Die sechs Reiter der App, in der Reihenfolge der Leiste nach dem Login. Jeder mit dem einen Nutzen, den man davon hat.
-const REITER = [
-  { name: 'Karrierecoach', nutzen: 'Finde heraus, wohin du willst. Im Gespräch, nicht per Test.' },
-  { name: 'Lebenslauf', nutzen: 'Einmal eingeben, für jede Stelle passend gesetzt.' },
-  { name: 'Stellensuche', nutzen: 'Mehrere Börsen zugleich, die drei besten oben.' },
-  { name: 'Neue Bewerbung', nutzen: 'Erst prüfen, ob es passt. Dann schreiben, ohne Floskeln.' },
-  { name: 'Tracker', nutzen: 'Alle Bewerbungen auf einen Blick. Was raus ist, was offen ist, wer geantwortet hat.' },
-  { name: 'Bewerbungsgespräch', nutzen: 'Vorbereitet hineingehen.' },
+const schritte = [
+  { icon: Compass, name: 'Karrierecoach', bild: 'coach', titel: 'Was soll sich für dich ändern?', text: 'Sprich mit dem Coach über deine Stärken und Wünsche. Aus euren Gesprächen entstehen berufliche Ziele und kleine Schritte, mit denen du eine Richtung ausprobieren kannst.' },
+  { icon: Search, name: 'Stellensuche', bild: 'stellensuche', titel: 'Welche Stellen passen dazu?', text: 'Suche in mehreren Jobbörsen gleichzeitig. Übernimm Begriffe aus deinen Zielen, filtere die Treffer und merke dir interessante Stellen in diesem Browser.' },
+  { icon: FileText, name: 'Lebenslauf', bild: 'lebenslauf', titel: 'Was bringst du schon mit?', text: 'Lies deinen Lebenslauf aus einer PDF ein oder füge den Text selbst ein. Ergänze deine Erfahrungen, wähle eine von fünf Vorlagen und passe Farbe und Foto an.' },
+  { icon: PenLine, name: 'Neue Bewerbung', bild: 'neu', titel: 'Was spricht für dich?', text: 'Vergleiche eine Stellenanzeige mit deinem Lebenslauf. Prüfe Belege und Lücken, bearbeite den Entwurf Absatz für Absatz und lade deine Unterlagen als Word-Datei oder PDF herunter.' },
+  { icon: ListChecks, name: 'Tracker', bild: 'tracker', titel: 'Wann lohnt sich Nachfragen?', text: 'Halte fest, was du abgeschickt hast und welche Antwort kam. Im Tracker siehst du offene Fristen, Gesprächstermine und deinen nächsten Schritt.' },
+  { icon: MessagesSquare, name: 'Bewerbungsgespräch', bild: 'gespraech', titel: 'Wie erzählst du davon?', text: 'Plane deine Vorbereitung nach der Zeit, die dir bleibt. Übe im schriftlichen Probegespräch, erhalte Rückmeldung zu deinen Antworten und halte danach fest, was du gelernt hast.' },
 ]
 
+function Anfrage() {
+  return <Link className="hauptaktion" to="/login?modus=registrieren">Zugang anfragen <ArrowRight size={19} /></Link>
+}
+
 export function StartPage() {
+  const [wahl, setWahl] = useState(0)
+  const schritt = schritte[wahl]!
   return (
-    <div className="werkstatt min-h-screen">
-      <header className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-5 lg:px-6">
-        <span className="font-titel text-lg font-bold whitespace-nowrap sm:text-xl">Die Bewerbungsmaschine</span>
-        <nav aria-label="Zugang" className="flex items-center gap-2 text-sm sm:gap-4 sm:text-base">
-          <Link to="/login" className="rounded-full px-3 py-2 hover:bg-white/10">
-            Anmelden
-          </Link>
-          {/* Auf dem Handy steht dieser Knopf groß direkt darunter; zweimal nebeneinander wäre die Leiste zu voll. */}
-          <Link to="/login?modus=registrieren" className="hidden rounded-full border border-white/40 px-4 py-2 hover:border-white/70 sm:inline-block">
-            Zugang anfragen
-          </Link>
+    <div className="werkstatt einstieg" id="oben">
+      <header className="rahmen startkopf">
+        <Marke />
+        <nav aria-label="Startseite">
+          <a className="hidden sm:inline-flex" href="#einblick">Funktionen</a>
+          <a className="hidden sm:inline-flex" href="#zugang">Zugang</a>
+          <Link className="anmelden" to="/login">Anmelden <ArrowRight size={16} /></Link>
         </nav>
       </header>
-
-      <main className="mx-auto flex max-w-6xl flex-col px-4 pb-16 lg:px-6">
-        {/* Immer zuerst die Maschine, dann Slogan und Knopf. Sie ist so hoch begrenzt, dass der Slogan noch in den ersten Blick passt. */}
-        <section className="order-2 pt-2 text-center sm:pt-4">
-          <h1 className="font-titel text-[2.6rem] leading-[1.04] font-normal tracking-tight sm:text-7xl lg:text-[5.25rem]">
-            Weniger verbiegen.
-            <br />
-            <span className="text-[#ffa45c] italic">Besser passen.</span>
-          </h1>
-          <p className="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-tinte/80">
-            Von der Frage, wohin du willst, bis zum abgeschickten Brief: eine Werkstatt für Bewerbungen, die nach dir klingen.
-          </p>
-          <div className="mt-7">
-            <Link
-              to="/login?modus=registrieren"
-              className="inline-block rounded-full bg-orange px-7 py-3.5 text-lg font-bold text-[#1b1206] hover:brightness-110"
-            >
-              Zugang anfragen
-            </Link>
+      <main>
+        <section className="rahmen auftakt">
+          <div className="buehne"><MaschinenBild /></div>
+          <div className="botschaft">
+            <p className="rubrik">Deine Karrierewerkstatt</p>
+            <h1>Weniger verbiegen.<br /><em>Besser passen.</em></h1>
+            <p className="vorspann">Kläre mit dem Karrierecoach, wohin du willst. Finde passende Stellen und schreibe mit KI-Unterstützung Bewerbungen, die nach dir klingen.</p>
+            <div className="aktionen">
+              <Anfrage />
+              <a href="#einblick">So funktioniert’s <ArrowDown size={17} /></a>
+            </div>
+            <p className="freigabe-info">Der Betreiber schaltet deinen Zugang einmalig frei.</p>
           </div>
-          <p className="mt-3 text-sm text-tinte/70">Zugang gibt es nur nach Freigabe durch den Betreiber.</p>
         </section>
 
-        <div className="order-1 mx-auto w-full max-w-[min(48rem,calc(46vh*1536/1024))]">
-          <MaschinenBild />
-        </div>
-
-        {/* Direkt auf dem dunklen Grund, ohne helles Blatt: sechs Zeilen mit feinen Linien. */}
-        <section className="order-3 mt-14 sm:mt-20" aria-labelledby="reiter">
-          <h2 id="reiter" className="font-titel text-3xl font-normal sm:text-4xl">
-            Alles für deine Bewerbung an einem Ort.
-          </h2>
-          <dl className="mt-6 sm:mt-8">
-            {REITER.map((reiter) => (
-              <div key={reiter.name} className="grid gap-1 border-t border-white/15 py-5 sm:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] sm:items-baseline sm:gap-8 sm:py-6">
-                <dt className="font-titel text-2xl sm:text-3xl">{reiter.name}</dt>
-                <dd className="text-lg leading-snug text-tinte/80">{reiter.nutzen}</dd>
+        <section id="einblick" className="einblick">
+          <div className="rahmen">
+            <p className="rubrik">So funktioniert’s</p>
+            <h2>Die Arbeitswelt verändert sich.<br /><em>Was passt jetzt zu dir?</em></h2>
+            <div className="rundgang">
+              <div role="group" aria-label="Funktion ansehen">
+                {schritte.map(({ name, icon: Icon }, index) => (
+                  <button type="button" key={name} onClick={() => setWahl(index)}
+                    aria-pressed={wahl === index} aria-controls="ausschnitt">
+                    <Icon size={21} /><span>{name}</span><ChevronRight size={18} />
+                  </button>
+                ))}
               </div>
-            ))}
-          </dl>
+              <article id="ausschnitt" aria-live="polite" aria-atomic="true">
+                <h3>{schritt.titel}</h3>
+                <p>{schritt.text}</p>
+                <figure>
+                  <img key={schritt.bild} loading="lazy" src={`/media/einblick-${schritt.bild}.webp`} width="974" height="430"
+                    alt={`Einblick in den Bereich „${schritt.name}“`} />
+                </figure>
+              </article>
+            </div>
+          </div>
+        </section>
+        <section className="rahmen zugang" id="zugang">
+          <div>
+            <p className="rubrik">Dein Zugang</p>
+            <h2>Du entscheidest,<br /><em>was rausgeht.</em></h2>
+          </div>
+          <div>
+            <p>Die Maschine hilft dir beim Entwerfen. Du prüfst die Unterlagen und verschickst sie selbst.</p>
+            <p className="mt-4">Lege deine E-Mail-Adresse und dein Passwort fest. Nach der einmaligen Freigabe durch den Betreiber kannst du loslegen.</p>
+            <div className="aktionen"><Anfrage /><Link to="/login">Schon dabei? Anmelden</Link></div>
+          </div>
         </section>
       </main>
+      <footer className="rahmen startkopf">
+        <Marke />
+        <a href="#oben">Nach oben <ArrowUp size={16} /></a>
+      </footer>
     </div>
   )
 }

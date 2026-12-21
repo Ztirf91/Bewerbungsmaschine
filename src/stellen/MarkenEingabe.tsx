@@ -1,3 +1,4 @@
+import { X } from 'lucide-react'
 import { useState, type KeyboardEvent } from 'react'
 
 interface Props {
@@ -27,6 +28,7 @@ export function MarkenEingabe({ id, beschriftung, eintraege, onAenderung, platzh
   }
 
   function taste(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.nativeEvent.isComposing) return
     if (event.key === 'Enter' || event.key === ',') {
       event.preventDefault()
       hinzufuegen()
@@ -40,23 +42,24 @@ export function MarkenEingabe({ id, beschriftung, eintraege, onAenderung, platzh
       <label htmlFor={id} className="mb-1 block text-sm font-medium">
         {beschriftung}
       </label>
-      <div className="flex min-h-11 flex-wrap items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2 py-1.5 focus-within:border-petrol focus-within:ring-2 focus-within:ring-petrol/20">
+      <div className="flex min-h-12 flex-wrap items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2 py-1.5 focus-within:border-petrol focus-within:ring-2 focus-within:ring-petrol/20">
         {eintraege.map((eintrag) => (
-          <span key={eintrag} className="flex items-center gap-1 rounded-full bg-petrol-hell py-0.5 pr-1 pl-2.5 text-sm text-petrol-dunkel">
-            {eintrag}
+          <span key={eintrag} className="inline-flex max-w-full items-center gap-1 rounded-md bg-petrol-hell pl-2.5 text-sm text-petrol-dunkel">
+            <span className="min-w-0 wrap-anywhere">{eintrag}</span>
             <button
               type="button"
               onClick={() => onAenderung(eintraege.filter((alt) => alt !== eintrag))}
               disabled={gesperrt}
               aria-label={`${eintrag} entfernen`}
-              className="flex size-5 items-center justify-center rounded-full hover:bg-petrol/15 disabled:opacity-50"
+              className="flex size-8 shrink-0 items-center justify-center rounded-md hover:bg-petrol/15 disabled:opacity-50"
             >
-              ×
+              <X size={16} aria-hidden="true" />
             </button>
           </span>
         ))}
         <input
           id={id}
+          maxLength={80}
           value={text}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={taste}

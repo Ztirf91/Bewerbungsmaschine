@@ -31,7 +31,7 @@ export function Randnotizen({ plan, teile, floskeln, absatzImBlick, onZeigen, on
 
   function springeZu(absatz: number) {
     const ziel = document.getElementById(`absatz-${absatz}`)
-    ziel?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    ziel?.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
     ziel?.querySelector('textarea')?.focus({ preventScroll: true })
   }
 
@@ -45,7 +45,7 @@ export function Randnotizen({ plan, teile, floskeln, absatzImBlick, onZeigen, on
           <p className="mt-0.5 text-xs text-gray-700">
             {abdeckung
               ? fehlen === 0
-                ? `Alle ${zuordnung.length} Anforderungen stehen im Brief. Fahr über eine Notiz, um den Absatz zu sehen.`
+                ? zuordnung.length === 1 ? 'Die Anforderung ist im Brief belegt. Wähle die Notiz, um zum Absatz zu springen.' : `Alle ${zuordnung.length} Anforderungen stehen im Brief. Wähle eine Notiz, um zum Absatz zu springen.`
                 : `${zuordnung.length - fehlen} von ${zuordnung.length} stehen im Brief.`
               : 'Welcher Absatz was belegt, erscheint nach dem nächsten Neu-Schreiben.'}
           </p>

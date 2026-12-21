@@ -1,0 +1,48 @@
+.konto {min-height: 100svh; overflow-wrap: anywhere}
+.konto main {
+  min-height: calc(100svh - 6rem);
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 27rem) minmax(0, 34rem);
+  justify-content: space-evenly;
+  gap: var(--gutter);
+  padding-block: 3rem;
+}
+.konto aside {
+  font: 450 clamp(1.5rem, 2.3vw, 2rem)/1.3 var(--font-titel);
+  text-align: center;
+  letter-spacing: -.03em;
+}
+.konto aside p {margin-top: 1.5rem}
+.konto h1 {font-size: clamp(2.25rem, 4vw, 3rem); margin-block: 0 1rem}
+.kontoinhalt > p:not([role]), .konto form > p:not([role]) {color: var(--foreground-muted); line-height: var(--reading)}
+.konto label {display: block; font-size: .9375rem; font-weight: 550; margin-bottom: .5rem}
+.konto input {
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  min-height: 48px;
+  padding: .625rem 3rem .625rem .875rem;
+  width: 100%;
+}
+.konto input:hover {border-color: var(--foreground-muted)}
+.konto input:focus {border-color: var(--accent)}
+.konto .hauptaktion {margin-top: 1.5rem; width: 100%}
+.kontowechsel {display: grid; margin-top: 1.25rem; border-top: 1px solid var(--border); padding-top: .75rem}
+.kontowechsel button {min-height: 44px; text-align: left; width: fit-content; color: var(--foreground-muted)}
+.kontowechsel button:first-child, .kontowechsel button:hover {color: var(--accent-hover)}
+.kontowechsel button:hover {text-decoration: underline; text-underline-offset: .25em}
+.konto [role=alert], .konto [role=status] {border-radius: var(--radius-lg); padding: 1rem}
+.konto [role=alert] {background: #422729; color: #ffdad5}
+.konto [role=status] {background: #173c36; color: #d6f7ed}
+@media (max-width: 52rem) {
+  .konto main {display: block; max-width: 28rem; padding-top: 2rem}
+  .konto aside {display: none}
+}
+
+.kontowechsel[hidden] {display: none}
+.konto .marke {overflow-wrap: normal}
+@media (max-width: 24rem) {
+  .startkopf a:not(.marke) svg {display: none}
+  .konto h1 {font-size: 2rem}
+}

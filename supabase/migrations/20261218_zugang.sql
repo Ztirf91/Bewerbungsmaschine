@@ -1,6 +1,8 @@
 -- Zugangskontrolle: Jede Person hat eigene Daten (RLS auf den anderen Tabellen).
 -- Neu: Nur freigegebene Konten dürfen die App und die KI nutzen (Tokens kosten Geld).
--- Ablauf: Magic-Link → Status „angefragt“ → du gibst unter /freigaben frei.
+-- Ablauf: Anmeldung → Status „angefragt“ → Mail an die Adressen in app_admins → Freigabe über den Link darin (/freigabe).
+-- Abschnitte: 1) app_admins anlegen und die eigene Adresse eintragen, 2) Tabelle zugang mit Policies,
+-- 3) optional die eigene Zeile freigeben. Danach 20261218_zugang_mail.sql ausführen.
 -- Ausführen im Supabase-Dashboard → SQL Editor. Das Skript kann gefahrlos mehrfach laufen.
 
 -- 1) Wer darf freigeben? Trage unten DEINE E-Mail ein (die, mit der du dich anmeldest).

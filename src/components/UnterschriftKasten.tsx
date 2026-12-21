@@ -60,7 +60,7 @@ export function UnterschriftKasten({ userId, onGeaendert, stand = 0 }: { userId:
         setMeldung({
           art: 'fehler',
           text: /bucket/i.test(error.message)
-            ? 'Der Speicherplatz für Unterschriften ist noch nicht eingerichtet. Vermutlich fehlt die Datenbank-Änderung 20261109_unterschrift.sql.'
+            ? 'Der Speicherplatz für Unterschriften ist noch nicht eingerichtet. Bitte wende dich an den Betreiber.'
             : 'Die Unterschrift konnte nicht gespeichert werden. Vermutlich war die Internetverbindung kurz weg oder die Anmeldung ist abgelaufen. Bitte noch einmal versuchen.',
         })
         return
@@ -87,7 +87,7 @@ export function UnterschriftKasten({ userId, onGeaendert, stand = 0 }: { userId:
       setMeldung({
         art: 'fehler',
         text: /bucket/i.test(error.message)
-          ? 'Der Speicherplatz für Unterschriften ist noch nicht eingerichtet. Vermutlich fehlt die Datenbank-Änderung 20261109_unterschrift.sql.'
+          ? 'Der Speicherplatz für Unterschriften ist noch nicht eingerichtet. Bitte wende dich an den Betreiber.'
           : 'Die Unterschrift konnte nicht gespeichert werden. Vermutlich war die Internetverbindung kurz weg oder die Anmeldung ist abgelaufen. Deine Zeichnung steht noch im Feld, bitte noch einmal übernehmen.',
       })
       return
@@ -120,17 +120,15 @@ export function UnterschriftKasten({ userId, onGeaendert, stand = 0 }: { userId:
           Unterschrift
         </h2>
         <p className="mt-1 text-sm text-gray-600">
-          Erscheint in Word und PDF über deinem Namen. Zeichne sie hier direkt, oder unterschreib mit dunklem Stift auf weißem Papier
-          und wähle ein Foto davon: Die App macht den Hintergrund durchsichtig und schneidet den Rand ab. Gespeichert wird nur das
-          fertige Bild, und nur du kannst es sehen.
+          Zeichne direkt im Feld oder lade ein Foto mit dunkler Schrift auf weißem Papier hoch. Die App stellt deine Unterschrift frei und speichert sie für deine Anschreiben in Word und PDF.
         </p>
       </div>
 
       {laedt ? (
         <p className="text-sm text-gray-500">Wird geladen …</p>
       ) : vorschau ? (
-        <div className="inline-block rounded-md border border-gray-200 bg-white px-6 py-3">
-          <img src={vorschau} alt="Deine hinterlegte Unterschrift" className="h-16 w-auto" />
+        <div className="inline-block max-w-full rounded-md border border-gray-200 bg-white px-6 py-3">
+          <img src={vorschau} alt="Deine hinterlegte Unterschrift" className="max-h-16 w-auto" />
         </div>
       ) : (
         <p className="text-sm text-gray-500">Noch keine Unterschrift hinterlegt.</p>
@@ -151,7 +149,7 @@ export function UnterschriftKasten({ userId, onGeaendert, stand = 0 }: { userId:
           {vorschau ? 'Neu zeichnen' : 'Hier unterschreiben'}
         </button>
         <label
-          className={`inline-block cursor-pointer rounded-md border border-petrol px-4 py-2 text-sm font-medium text-petrol hover:bg-petrol-hell ${
+          className={`inline-flex min-h-11 items-center cursor-pointer has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-petrol rounded-md border border-petrol px-4 py-2 text-sm font-medium text-petrol hover:bg-petrol-hell ${
             arbeitet ? 'pointer-events-none opacity-50' : ''
           }`}
         >

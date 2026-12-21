@@ -1,0 +1,133 @@
+.arbeitsraum {
+  display: grid;
+  min-height: 100dvh;
+  grid-template-columns: var(--rail) minmax(0, 1fr);
+  align-items: start;
+}
+.sprung {position: fixed; top: -10rem; z-index: 50; background: var(--background); padding: 1rem}
+.sprung:focus {top: 1rem; left: 1rem}
+.steuerung {
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  top: 0;
+  z-index: var(--layer-nav);
+  height: 100dvh;
+  overflow: auto;
+  padding: 2rem 1rem max(1.5rem, env(safe-area-inset-bottom));
+  background: var(--background);
+}
+.steuerung .marke {font-size: 1.0625rem; line-height: 1.08; gap: .5rem; margin-inline: .25rem}
+.steuerung .marke span {max-width: 9em}
+.steuerung .marke img {width: 28px}
+.steuerung .suchen, .bereiche > *, .menue {
+  min-height: 44px;
+  padding: .5rem .75rem;
+  display: flex;
+  gap: .75rem;
+  align-items: center;
+  font-size: .9375rem;
+  font-weight: 500;
+  color: var(--foreground-muted);
+  border-radius: var(--radius-md);
+}
+.steuerung .suchen {border: 1px solid var(--border); margin-block: 2rem 1.5rem}
+.suchen kbd {font: 500 .8125rem var(--font-sans); color: var(--foreground-subtle); margin-left: auto}
+.bereiche {display: flex; flex-direction: column; flex: 1; gap: .25rem}
+.bereiche > :nth-last-child(3) {margin-top: auto}
+.bereiche > :nth-last-child(4) {margin-bottom: 1.5rem}
+.bereiche > :hover, .steuerung button:hover, .fenster header button:hover {background: var(--surface-raised); color: var(--foreground)}
+.bereiche .active, .bereiche .zugeordnet {background: var(--surface-raised); color: var(--accent-hover); box-shadow: inset 3px 0 var(--accent)}
+.menue {display: none}
+.aktivitaet button {color: var(--accent-hover); font-size: .875rem; padding: .75rem}
+.arbeitsflaeche {
+  align-self: stretch;
+  min-width: 0;
+  background: var(--paper);
+  padding: clamp(2rem, 3.75vw, 4rem) clamp(1.25rem, 4vw, 4.5rem) 5rem;
+  overflow-wrap: anywhere;
+}
+.arbeitsflaeche:focus {outline: none}
+.seite-ein {max-width: 68rem; margin-inline: auto}
+.briefmodus .seite-ein {max-width: 80rem}
+.briefmodus .arbeitsflaeche {padding-inline: 1.5rem}
+.arbeitsflaeche h1:not(.cv-name) {
+  font: 550 var(--title)/1.12 var(--font-titel);
+  color: var(--ink);
+  letter-spacing: -.035em;
+}
+.arbeitsflaeche :is(input, select, textarea, .border-gray-300:has(input)):where(.border):not(.blatt-feld) {
+  border-color: var(--input-border);
+}
+.arbeitsflaeche :where(input,textarea)::placeholder {color: var(--color-gray-500)}
+.arbeitsflaeche :is(input,textarea,select,.border-gray-300:has(input)):not(.blatt-feld):focus-within {border-color: var(--success)}
+.arbeitsflaeche summary {padding-block: .5rem}
+.arbeitsflaeche :is(button,a).bg-petrol {font-weight: 600}
+.arbeitsflaeche :is(.cv-modern .cv-kicker, .cv-seite .cv-kicker, .cv-seite .cv-abschnitt h2) {color: #f6b16c}
+.arbeitsflaeche .text-orange {color: var(--warning)}
+.arbeitsflaeche .text-gray-400 {color: var(--color-gray-500)}
+.arbeitsflaeche :where(.bg-white) {--focus-ring: var(--success)}
+@media (max-width: 74.99rem) {
+  .arbeitsraum {display: block}
+  .steuerung {
+    height: auto;
+    flex-direction: row;
+    padding: .5rem max(.5rem, 3vw);
+    align-items: center;
+    overflow: visible;
+    flex-wrap: wrap;
+  }
+  .steuerung .marke span {max-width: none}
+  .steuerung .marke {margin-inline: 0 auto}
+  .steuerung .suchen {margin: 0; border: 0}
+  .steuerung .suchen :is(span,kbd), .steuerung .bereiche {display: none}
+  .menue {display: flex}
+  .aktivitaet:not(:empty) {width: 100%}
+  .aktivitaet button {padding: .25rem; text-align: left}
+  .arbeitsflaeche {min-height: calc(100dvh - 60px)}
+}
+@media (max-width: 40rem) {
+  .arbeitsraum .arbeitsflaeche {padding: 1.75rem 1rem 4rem}
+  .steuerung .marke {font-size: 1.0625rem; gap: .375rem}
+  .steuerung .marke img {width: 26px}
+  .steuerung .suchen, .menue {padding-inline: .625rem; min-width: 44px}
+  .arbeitsflaeche :is(input,textarea,select):not(.blatt-feld) {font-size: 1rem}
+  .arbeitsflaeche :where(button,select,summary):not(.blatt *, .cv-blatt *, [role=radio]) {min-height: 42px}
+}
+@media (max-width: 22rem) {
+  .steuerung .marke span {max-width: 9em}
+}
+@media (max-height: 30rem) {
+  .steuerung {position: static}
+}
+html:has(dialog[open]) {overflow: hidden}
+.fenster {
+  width: min(94vw, 38rem);
+  margin: auto;
+  max-height: 90dvh;
+  color: var(--ink);
+  border-radius: .75rem;
+  box-shadow: var(--lift);
+  animation: befehlsleiste-ein var(--reveal) var(--ease-weich);
+}
+.fenster::backdrop {background: #090f1bc2}
+.werkstatt .fenster.dunkel {
+  --color-tinte: var(--foreground);
+  --color-petrol-dunkel: var(--foreground);
+  --focus-ring: var(--accent-hover);
+  background: var(--background);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+}
+.fenster.dunkel > div {padding: 0 .75rem 1rem}
+.fenster header {display: flex; align-items: center; justify-content: space-between; padding: .5rem .75rem .25rem 1.25rem}
+.fenster header h2 {font: 550 1.4rem var(--font-titel); padding-top: .2em}
+.fenster header button {display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--radius-lg)}
+.fenster .bereiche > :nth-last-child(4) {margin-bottom: .5rem}
+.fenster .bereiche > :nth-last-child(3) {border-top: 1px solid var(--border)}
+.fenster .befehlsleiste-eingabe:focus-visible {outline: 2px solid var(--success); outline-offset: -3px}
+.fenster input::placeholder {color: var(--color-gray-500)}
+.fenster [role=option] {min-height: 44px}
+@media (max-width: 40rem) {
+  .fenster [role=option] {display: grid; gap: .125rem}
+}

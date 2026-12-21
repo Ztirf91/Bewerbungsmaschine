@@ -1,3 +1,4 @@
+import { Dialog } from './Dialog'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { ladeBewerbungen } from '../lib/supabase'
@@ -25,26 +26,25 @@ const SEITEN: Eintrag[] = [
  * Befehlsleiste: Strg+K (oder der Knopf im Kopf) öffnet eine Suche über alle Seiten und Bewerbungen.
  * Pfeiltasten wählen, Enter öffnet, Esc schließt.
  */
-export function Befehlsleiste({ offen, onSchliessen }: { offen: boolean; onSchliessen: () => void }) {
+export function Befehlsleiste({ onSchliessen }: { onSchliessen: () => void }) {
   const navigate = useNavigate()
   const [text, setText] = useState('')
   const [wahl, setWahl] = useState(0)
   const [bewerbungen, setBewerbungen] = useState<BewerbungKurz[] | null>(null)
   const eingabe = useRef<HTMLInputElement>(null)
 
-  // Beim ersten Öffnen die Bewerbungen holen. Danach reicht der Stand bis zum Neuladen der Seite.
+  const [fehler, setFehler] = useState(false)
   useEffect(() => {
-    if (!offen) return
     eingabe.current?.focus()
-    if (bewerbungen !== null) return
     let abgebrochen = false
-    ladeBewerbungen().then(({ bewerbungen: geladen }) => {
-      if (!abgebrochen) setBewerbungen(geladen)
+    ladeBewerbungen().then(({ bewerbungen: geladen, error }) => {
+      if (!abgebrochen) {
+        setFehler(Boolean(error))
+        setBewerbungen(geladen ?? [])
+      }
     })
-    return () => {
-      abgebrochen = true
-    }
-  }, [offen, bewerbungen])
+    return () => { abgebrochen = true }
+  }, [])
 
   const treffer = useMemo(() => {
     const alle: Eintrag[] = [
@@ -62,48 +62,37 @@ export function Befehlsleiste({ offen, onSchliessen }: { offen: boolean; onSchli
     return alle.filter((eintrag) => worte.every((wort) => `${eintrag.titel} ${eintrag.zusatz}`.toLowerCase().includes(wort))).slice(0, 12)
   }, [text, bewerbungen])
 
-  if (!offen) return null
-
   const gewaehlt = Math.min(wahl, Math.max(0, treffer.length - 1))
 
-  function schliessen() {
-    setText('')
-    setWahl(0)
-    onSchliessen()
-  }
+  useEffect(() => {
+    const id = treffer[gewaehlt]?.id
+    if (id) document.getElementById('befehl-' + id)?.scrollIntoView({ block: 'nearest' })
+  }, [gewaehlt, treffer])
 
   function oeffne(eintrag: Eintrag | undefined) {
     if (!eintrag) return
-    schliessen()
+    onSchliessen()
     navigate(eintrag.ziel)
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-tinte/40 p-4 pt-[12vh] backdrop-blur-sm" onMouseDown={schliessen}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Suchen und springen"
-        className="befehlsleiste w-full max-w-xl overflow-hidden rounded-2xl bg-white shadow-lg"
-        onMouseDown={(event) => event.stopPropagation()}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') schliessen()
-          if (event.key === 'ArrowDown') {
-            event.preventDefault()
-            setWahl(Math.min(gewaehlt + 1, treffer.length - 1))
-          }
-          if (event.key === 'ArrowUp') {
-            event.preventDefault()
-            setWahl(Math.max(gewaehlt - 1, 0))
-          }
-          if (event.key === 'Enter') {
-            event.preventDefault()
-            oeffne(treffer[gewaehlt])
-          }
-        }}
-      >
+    <Dialog titel="Suchen" schliessen={onSchliessen}>
         <input
           ref={eingabe}
+          onKeyDown={(event) => {
+            if (event.key === 'ArrowDown') {
+              event.preventDefault()
+              setWahl(Math.min(gewaehlt + 1, Math.max(0, treffer.length - 1)))
+            }
+            if (event.key === 'ArrowUp') {
+              event.preventDefault()
+              setWahl(Math.max(gewaehlt - 1, 0))
+            }
+            if (event.key === 'Enter') {
+              event.preventDefault()
+              oeffne(treffer[gewaehlt])
+            }
+          }}
           value={text}
           onChange={(event) => {
             setText(event.target.value)
@@ -117,8 +106,10 @@ export function Befehlsleiste({ offen, onSchliessen }: { offen: boolean; onSchli
           aria-activedescendant={treffer[gewaehlt] ? `befehl-${treffer[gewaehlt].id}` : undefined}
           className="befehlsleiste-eingabe w-full border-0 border-b border-gray-200 px-5 py-4 text-base"
         />
-        <ul id="befehlsleiste-liste" role="listbox" className="max-h-[50vh] overflow-y-auto p-2">
-          {treffer.length === 0 && <li className="px-3 py-6 text-center text-sm text-gray-600">Nichts gefunden.</li>}
+        {fehler && <p role="alert" className="p-3 text-red-800">Bewerbungen konnten nicht geladen werden. Du kannst weiterhin Seiten suchen.</p>}
+        {!bewerbungen && <p role="status" className="p-3">Bewerbungen werden geladen …</p>}
+        {bewerbungen && !treffer.length && <p role="status" className="p-4">Keine Treffer. Versuche einen kürzeren Suchbegriff.</p>}
+        <ul aria-label="Treffer" id="befehlsleiste-liste" role="listbox" className="max-h-[50vh] overflow-y-auto p-2">
           {treffer.map((eintrag, index) => (
             <li key={eintrag.id} role="presentation">
               {(index === 0 || treffer[index - 1]!.gruppe !== eintrag.gruppe) && (
@@ -127,6 +118,7 @@ export function Befehlsleiste({ offen, onSchliessen }: { offen: boolean; onSchli
               <button
                 type="button"
                 id={`befehl-${eintrag.id}`}
+                tabIndex={-1}
                 role="option"
                 aria-selected={index === gewaehlt}
                 onMouseEnter={() => setWahl(index)}
@@ -142,7 +134,6 @@ export function Befehlsleiste({ offen, onSchliessen }: { offen: boolean; onSchli
           ))}
         </ul>
         <p className="border-t border-gray-100 px-5 py-2 text-xs text-gray-500">↑ ↓ wählen · Enter öffnen · Esc schließen</p>
-      </div>
-    </div>
+    </Dialog>
   )
 }

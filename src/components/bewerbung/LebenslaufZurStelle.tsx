@@ -13,9 +13,11 @@ import type { Bewerbung, LebenslaufDokument } from '../../types'
 export function LebenslaufZurStelle({
   bewerbung,
   onFassung,
+  onOffen,
   onHinweis,
 }: {
   bewerbung: Bewerbung
+  onOffen: (offen: boolean) => void
   onFassung: (dokument: LebenslaufDokument) => void
   onHinweis: (text: string) => void
 }) {
@@ -61,6 +63,11 @@ export function LebenslaufZurStelle({
   const vorlage = (gespeichert !== undefined ? gespeichert : (basis?.kurzprofil ?? '')).replace(/\s+/g, ' ').trim()
   const weichtAb = text.replace(/\s+/g, ' ').trim() !== vorlage
 
+  useEffect(() => {
+    onOffen(weichtAb || arbeitet || speichert)
+    return () => onOffen(false)
+  }, [onOffen, weichtAb, arbeitet, speichert])
+
   async function speichern(): Promise<boolean> {
     if (!userId || speichert || arbeitet) return false
     setSpeichert(true)
@@ -79,6 +86,7 @@ export function LebenslaufZurStelle({
 
   async function neuSchreiben() {
     if (!userId || arbeitet || speichert) return
+    if (text.trim() && !window.confirm('Die KI ersetzt den aktuellen Profiltext und speichert ihn für diese Bewerbung. Fortfahren?')) return
     setArbeitet(true)
     setGesichert(null)
     const ergebnis = await passeLebenslaufFuerBewerbung(bewerbung.id, userId, {
@@ -144,8 +152,7 @@ export function LebenslaufZurStelle({
       <div>
         <h2 className="text-lg font-semibold">Lebenslauf für diese Stelle</h2>
         <p className="mt-1 text-sm text-gray-600">
-          Der Absatz oben ist die Vorlage aus deinem Lebenslauf. Stationen, Ausbildung und Kenntnisse bleiben. Du kannst
-          den Absatz hier ändern oder neu schreiben lassen.
+          Passe den Profiltext an die Stelle an. Deine Stationen, Ausbildung und Kenntnisse bleiben erhalten.
         </p>
       </div>
 
@@ -153,7 +160,7 @@ export function LebenslaufZurStelle({
         <p className="text-sm text-gray-600">Lebenslauf wird geladen …</p>
       ) : !basis ? (
         <p className="text-sm text-gray-600">
-          Lege zuerst im Menü Lebenslauf eine Fassung an. Der Absatz oben steht dann hier als Vorlage.
+          Erstelle zuerst im Bereich Lebenslauf eine Fassung. Ihr Profiltext dient als Vorlage.
         </p>
       ) : (
         <>
@@ -226,7 +233,7 @@ export function LebenslaufZurStelle({
               {wordLaeuft ? 'Wird erstellt …' : 'Lebenslauf als Word'}
             </button>
           </div>
-          {gesichert && <p className="text-sm text-green-800">{gesichert}</p>}
+          {gesichert && <p role="status" className="text-sm text-green-800">{gesichert}</p>}
           {/* cv-vorschau verkleinert das A4-Blatt auf die Spaltenbreite, statt es abzuschneiden. */}
           <div className="cv-vorschau">
             <LebenslaufBlatt name={name} kontakt={kontakt} dokument={{ ...basis, kurzprofil: text.trim() }} fotoUrl={foto.url} />

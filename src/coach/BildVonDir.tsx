@@ -31,13 +31,13 @@ export function BildVonDir({
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-gray-700">
-        {bild.punkte.length === 0
-          ? 'Das Bild sammelt Interesse, Können, Antrieb, Rahmen und Grenzen. Es füllt sich im Gespräch – an konkreten Erlebnissen, nicht an einer fertigen Selbsteinschätzung.'
-          : offen > 0
+      {bild.punkte.length > 0 && (
+        <p className="text-sm text-gray-700">
+          {offen > 0
             ? `${offen} ${offen === 1 ? 'Vermutung wartet' : 'Vermutungen warten'} auf dein Urteil. Du entscheidest, was stimmt.`
             : 'Das Bild wächst mit dem Gespräch. Bestätigte Punkte bleiben stehen.'}
-      </p>
+        </p>
+      )}
 
       {bild.punkte.length > 0 && (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -93,7 +93,7 @@ export function BildVonDir({
                   type="button"
                   onClick={() => onUrteil(punkt.id, 'offen')}
                   disabled={gesperrt}
-                  className="text-xs text-petrol underline disabled:opacity-50"
+                  className="text-sm text-petrol underline disabled:opacity-50"
                 >
                   zurückholen
                 </button>

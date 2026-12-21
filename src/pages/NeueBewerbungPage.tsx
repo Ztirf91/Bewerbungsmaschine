@@ -88,18 +88,6 @@ function gesperrtesPortal(url: string): string | null {
   return null
 }
 
-/**
- * Fortschrittstexte nach vergangener Zeit, passend zu den Stationen der Maschine im Video.
- * Grobe Schätzung – n8n meldet keinen echten Zwischenstand.
- */
-function fortschrittText(sekunden: number) {
-  if (sekunden < 8) return 'Infos zu dir und der Stelle werden eingelesen …'
-  if (sekunden < 25) return 'Anzeige wird analysiert …'
-  if (sekunden < 45) return 'Stärken-Scanner: Belege werden zugeordnet …'
-  if (sekunden < 80) return 'Anschreiben wird geschrieben …'
-  return 'Floskelfilter: Floskeln werden aussortiert …'
-}
-
 export function NeueBewerbungPage() {
   const { session } = useAuth()
   const userId = session?.user.id
@@ -119,7 +107,7 @@ export function NeueBewerbungPage() {
   const [liestPdf, setLiestPdf] = useState(false)
   const [hinweise, setHinweise] = useState('')
   const [kreativitaet, setKreativitaet] = useState<Kreativitaet>(3)
-  /** false: erst prüfen, ob sich die Bewerbung lohnt. true: Anschreiben gleich mitschreiben. */
+  /** false: erst prüfen, ob sich die Bewerbung lohnt. true: Anschreiben direkt erstellen. */
   const [gleichSchreiben, setGleichSchreiben] = useState(false)
 
   const [laeuft, setLaeuft] = useState(false)
@@ -175,20 +163,18 @@ export function NeueBewerbungPage() {
   // Das Drehrad „Mehr Ich“ an der Maschine ist mit der Kreativitäts-Auswahl verbunden.
   useMaschinenRegler(kreativitaet, setKreativitaet)
 
-  // Der großen Maschine melden: Video läuft, Fortschritt steht darunter.
-  const statusText = fortschrittText(sekunden)
+  const statusText = gleichSchreiben ? 'Die KI prüft die Stelle und erstellt dein Anschreiben …' : 'Die KI vergleicht die Anzeige mit deinem Lebenslauf …'
   useMaschinenArbeit('neue-bewerbung', laeuft, statusText)
   useEffect(() => {
     if (laeuft) return () => stoppeMaschinenTon()
     stoppeMaschinenTon()
   }, [laeuft])
 
-  // Abkürzungen an der Maschine (dieselben Funktionen gibt es im Formular).
-
   async function pdfAusgewaehlt(event: ChangeEvent<HTMLInputElement>) {
     const datei = event.target.files?.[0]
     event.target.value = ''
     if (!datei) return
+    if (jobText.trim() && !window.confirm('Der ausgelesene Text ersetzt deine bisherige Stellenanzeige. Fortfahren?')) return
     setLiestPdf(true)
     setMeldung(null)
     try {
@@ -199,7 +185,7 @@ export function NeueBewerbungPage() {
           ursache: 'Vermutlich ist es eingescannt oder ein Foto.',
           tipp: 'Bitte den Anzeigentext im Reiter „Text“ einfügen.',
         })
-        setPdfName('')
+
       } else {
         setJobText(text)
         setPdfName(datei.name)
@@ -212,8 +198,8 @@ export function NeueBewerbungPage() {
   }
 
   async function absenden(trotzDuplikat: boolean) {
-    if (sendetGerade.current) return
-    const text = quelle === 'url' ? '' : jobText.trim()
+    if (sendetGerade.current || liestPdf) return
+    const text = quelle === 'url' || (quelle === 'pdf' && !pdfName) ? '' : jobText.trim()
     const url = quelle === 'url' ? jobUrl.trim() : ''
     if (!text && !url) {
       setMeldung({
@@ -287,32 +273,28 @@ export function NeueBewerbungPage() {
   if (!profilOk) {
     return (
       <section className="max-w-xl">
-        <h1 className="mb-2 text-2xl font-semibold">Neue Bewerbung</h1>
-        <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-amber-900">
-          <p className="mb-2 font-medium">Zuerst brauchst du einen Lebenslauf.</p>
-          <p className="mb-3 text-sm">
-            Die KI schreibt das Anschreiben aus deinem Lebenslauf. Lege ihn einmal an, danach kannst du beliebig viele
-            Bewerbungen erstellen.
-          </p>
-          <Link to="/lebenslauf" className="inline-block rounded-md bg-petrol px-4 py-2 text-sm font-medium text-white">
-            Zum Lebenslauf
-          </Link>
-        </div>
+        <h1>Neue Bewerbung</h1>
+        <h2 className="mt-6 font-titel text-2xl">Beginne mit deinem Lebenslauf</h2>
+        <p className="mt-2 mb-5 leading-relaxed text-gray-700">
+          Füge deinen Lebenslauf als Text ein oder lies ein PDF ein. Speichere mindestens 60 Zeichen, damit die KI deine Erfahrung mit der Stelle vergleichen kann.
+        </p>
+        <Link to="/lebenslauf#lebenslauf" className="inline-flex min-h-11 items-center rounded-md bg-petrol px-4 py-2 font-medium text-white hover:bg-petrol-dunkel">
+          Zum Lebenslauf
+        </Link>
       </section>
     )
   }
 
   return (
-    <form onSubmit={formularAbsenden} className="max-w-3xl space-y-6">
+    <form onSubmit={formularAbsenden} className="mx-auto max-w-3xl space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold">Neue Bewerbung</h1>
-        <p className="mt-1 text-gray-600">
-          Füge die Stellenanzeige ein. Die App prüft zuerst, wie gut du passt und wo Lücken sind. Danach entscheidest
-          du, ob und wie das Anschreiben geschrieben wird.
+        <h1>Neue Bewerbung</h1>
+        <p className="mt-2 max-w-prose leading-relaxed text-gray-600">
+          Vergleiche die Stellenanzeige mit deinem Lebenslauf. Du siehst, welche Erfahrungen passen und wo dir noch Belege fehlen.
         </p>
       </div>
 
-      <fieldset id="stellenanzeige" disabled={laeuft} className="space-y-4 rounded-lg border border-gray-200 bg-white p-4">
+      <fieldset id="stellenanzeige" disabled={laeuft || liestPdf} className="space-y-4 rounded-lg border border-gray-200 bg-white p-4">
         <legend className="px-1 font-medium">Stellenanzeige</legend>
         {vorgabe.titel && !vorgabe.text_selbst && (
           <p className="rounded-md bg-petrol-hell/60 px-3 py-2 text-sm">
@@ -331,7 +313,7 @@ export function NeueBewerbungPage() {
           </p>
         )}
 
-        <div className="flex gap-1 border-b border-gray-200" role="tablist">
+        <div className="inline-flex gap-1 rounded-lg border border-tinte/15 bg-white p-1" role="group" aria-label="Quelle der Anzeige">
           {(
             [
               ['text', 'Text'],
@@ -342,15 +324,14 @@ export function NeueBewerbungPage() {
             <button
               key={wert}
               type="button"
-              role="tab"
-              aria-selected={quelle === wert}
+              aria-pressed={quelle === wert}
               onClick={() => {
                 setQuelle(wert)
                 setMeldung(null)
               }}
               className={[
-                '-mb-px border-b-2 px-4 py-2 text-sm font-medium',
-                quelle === wert ? 'border-petrol text-petrol' : 'border-transparent text-gray-600 hover:text-gray-900',
+                'min-h-11 rounded-md px-4 py-2 text-sm font-medium',
+                quelle === wert ? 'bg-petrol text-white' : 'text-gray-700 hover:bg-petrol-hell',
               ].join(' ')}
             >
               {beschriftung}
@@ -361,9 +342,10 @@ export function NeueBewerbungPage() {
         {quelle === 'text' && (
           <Eingabefeld label="Text der Anzeige" hinweis="Am besten die ganze Anzeige kopieren, auch Kontaktdaten und Frist.">
             <textarea
-              className={`${eingabeKlassen} min-h-64 text-sm`}
+              className={`${eingabeKlassen} min-h-56 leading-relaxed`}
+              placeholder="Kopiere hier die vollständige Anzeige hinein …"
               value={jobText}
-              onChange={(e) => setJobText(e.target.value)}
+              onChange={(e) => { setJobText(e.target.value); setPdfName('') }}
             />
           </Eingabefeld>
         )}
@@ -391,7 +373,7 @@ export function NeueBewerbungPage() {
               Das Portal sperrt automatische Abrufe. Öffne die Anzeige im Browser und füge den Text ein (Strg+A, Strg+C) –
               oder speichere sie als PDF (Strg+P → „Als PDF speichern“).
             </p>
-            <div className="mt-2 flex gap-2">
+            <div className="mt-2 flex flex-wrap gap-2">
               <button type="button" onClick={() => setQuelle('text')} className="rounded-md bg-petrol px-3 py-1 text-white">
                 Text einfügen
               </button>
@@ -404,7 +386,7 @@ export function NeueBewerbungPage() {
 
         {quelle === 'pdf' && (
           <div className="space-y-3">
-            <label className="inline-block cursor-pointer rounded-md border border-petrol px-4 py-2 text-sm font-medium text-petrol hover:bg-petrol-hell">
+            <label className="inline-flex min-h-11 items-center cursor-pointer has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-petrol rounded-md border border-petrol px-4 py-2 text-sm font-medium text-petrol hover:bg-petrol-hell">
               {liestPdf ? 'PDF wird gelesen …' : 'Anzeige als PDF auswählen'}
               <input type="file" accept="application/pdf" className="sr-only" disabled={liestPdf} onChange={pdfAusgewaehlt} />
             </label>
@@ -423,7 +405,7 @@ export function NeueBewerbungPage() {
       </fieldset>
 
       <fieldset disabled={laeuft} className="space-y-4 rounded-lg border border-gray-200 bg-white p-4">
-        <legend className="px-1 font-medium">Wünsche</legend>
+        <legend className="px-1 font-medium">Dein Anschreiben</legend>
         {pfade.length > 0 && (
           <Eingabefeld
             label="Zu welchem Pfad gehört diese Bewerbung?"
@@ -460,7 +442,7 @@ export function NeueBewerbungPage() {
           <span>
             Anschreiben gleich mitschreiben
             <span className="block text-xs text-gray-500">
-              Schneller, aber ohne deine Entscheidungen zu den Lücken. Ohne Haken siehst du erst die Prüfung.
+              Lass das Feld frei, wenn du erst entscheiden möchtest, wie du mit Lücken umgehst.
             </span>
           </span>
         </label>
@@ -480,10 +462,10 @@ export function NeueBewerbungPage() {
         <div className="rounded-lg border border-petrol-rand bg-petrol-hell p-4" role="status">
           <div className="flex items-center gap-3">
             <span className="h-5 w-5 animate-spin rounded-full border-2 border-petrol border-t-transparent" />
-            <span className="text-schimmer font-medium">{statusText}</span>
+            <span className="font-medium">{statusText}</span>
           </div>
           <p className="mt-2 text-sm text-petrol/80">
-            Die Maschine arbeitet – {gleichSchreiben ? 'das dauert meist 30 bis 90 Sekunden' : 'die Prüfung dauert meist 15 bis 40 Sekunden'} ({sekunden} s). Bitte lass diese Seite offen.
+            Bitte lass die Seite offen. <span aria-live="off">Bisher {sekunden} Sekunden.</span>
           </p>
         </div>
       ) : (
@@ -505,8 +487,8 @@ function MeldungAnzeige({ meldung }: { meldung: Meldung }) {
   return (
     <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900" role="alert">
       <p className="font-medium">{meldung.titel}</p>
-      {meldung.ursache && <p className="mt-1">Vermutliche Ursache: {meldung.ursache}</p>}
-      {meldung.tipp && <p className="mt-1">Was du tun kannst: {meldung.tipp}</p>}
+      {meldung.ursache && <p className="mt-1">{meldung.ursache}</p>}
+      {meldung.tipp && <p className="mt-1">{meldung.tipp}</p>}
       {meldung.linkZumProfil && (
         <Link to="/lebenslauf" className="mt-2 inline-block font-medium underline">
           Zum Lebenslauf

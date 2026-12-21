@@ -56,8 +56,7 @@ export function NachbereitungAbschnitt({ eintrag, onGespeichert }: Props) {
       <div>
         <h3 className="font-semibold">Nach dem Gespräch</h3>
         <p className="mt-1 text-gray-700">
-          Schreib es am selben Tag auf. Das ist die genaueste Information, die du über diesen Pfad bekommst: was wirklich
-          gefragt wird und wo es hakt.
+          Welche Antworten sind dir leichtgefallen? Notiere, was du beim nächsten Mal anders machen möchtest.
           {gespeichert.am && ` Zuletzt festgehalten am ${formatiereDatum(gespeichert.am)}.`}
         </p>
       </div>
@@ -68,7 +67,7 @@ export function NachbereitungAbschnitt({ eintrag, onGespeichert }: Props) {
           {EINDRUCK_WERTE.map((wert) => (
             <label
               key={wert}
-              className={`cursor-pointer rounded-md border px-3 py-2 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-petrol ${
+              className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-md border px-3 py-2 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-petrol ${
                 werte.eindruck === wert ? 'border-petrol bg-petrol/10' : 'border-gray-200 hover:bg-gray-50'
               }`}
             >
@@ -78,7 +77,7 @@ export function NachbereitungAbschnitt({ eintrag, onGespeichert }: Props) {
                 value={wert}
                 checked={werte.eindruck === wert}
                 onChange={() => setWerte({ ...werte, eindruck: wert })}
-                className="sr-only"
+                className="size-4 accent-petrol"
               />
               {EINDRUCK_NAME[wert]}
             </label>
@@ -117,7 +116,7 @@ export function NachbereitungAbschnitt({ eintrag, onGespeichert }: Props) {
         />
       </label>
 
-      {meldung && (
+      {meldung && (meldung.art === 'fehler' || !geaendert) && (
         <p
           role={meldung.art === 'fehler' ? 'alert' : 'status'}
           className={`rounded-md px-3 py-2 ${meldung.art === 'fehler' ? 'bg-red-50 text-red-900' : 'bg-green-50 text-green-900'}`}
@@ -128,7 +127,7 @@ export function NachbereitungAbschnitt({ eintrag, onGespeichert }: Props) {
 
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" onClick={() => void speichern()} disabled={!geaendert || speichert} className={knopf}>
-          {speichert ? 'Wird gespeichert …' : 'Festhalten'}
+          {speichert ? 'Wird gespeichert …' : 'Rückblick speichern'}
         </button>
         <span className="text-gray-600">
           Status, nächsten Schritt und Dank-Mail trägst du an der{' '}

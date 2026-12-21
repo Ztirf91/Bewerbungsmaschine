@@ -1,3 +1,4 @@
+import { Konto } from '../components/Konto'
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { Ladehinweis } from '../components/Ladehinweis'
@@ -20,6 +21,10 @@ export function FreigabePage() {
   const [arbeitet, setArbeitet] = useState(false)
 
   useEffect(() => {
+    if (!u || !a || !s) {
+      setFehler('Dieser Link ist unvollständig. Öffne den vollständigen Link aus der Freigabe-Mail.')
+      return
+    }
     let abgebrochen = false
     entscheideFreigabe({ u, a, s }, false).then((ergebnis) => {
       if (abgebrochen) return
@@ -43,23 +48,23 @@ export function FreigabePage() {
   const freigeben = stand?.aktion === 'freigeben'
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center werkstatt px-4 py-12">
-      <div className="w-full max-w-md space-y-4 rounded-2xl border border-petrol/10 bg-white p-6 shadow-lg shadow-petrol/5">
-        <h1 className="font-titel text-2xl font-bold text-petrol-dunkel">Zugang zur Bewerbungsmaschine</h1>
+    <Konto>
+      <div className="space-y-4">
+        <h1>Zugang verwalten</h1>
 
         {!stand && !fehler && <Ladehinweis text="Der Link wird geprüft …" />}
         {fehler && (
           <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-900">
-            {fehler}
+            {fehler.includes('deployed') ? 'Der Dienst ist gerade nicht erreichbar. Öffne den Link später erneut.' : fehler}
           </p>
         )}
 
         {stand && !stand.erledigt && (
           <>
-            <p className="text-sm text-gray-700">
+            <p className="text-tinte/85">
               <span className="font-medium">{stand.email}</span> {STATUS_NAME[stand.status]}.
             </p>
-            <p className="text-sm text-gray-700">
+            <p className="text-tinte/85">
               {freigeben
                 ? 'Mit der Freigabe kann die Person die App nutzen. Ihre KI-Aufrufe laufen über deinen OpenAI-Schlüssel.'
                 : 'Mit der Sperre kommt die Person nicht mehr in die App und löst keine KI-Aufrufe mehr aus. Ihre Daten bleiben erhalten.'}
@@ -69,7 +74,7 @@ export function FreigabePage() {
               onClick={() => void bestaetigen()}
               disabled={arbeitet}
               className={`w-full rounded-md px-4 py-2 font-medium disabled:opacity-50 ${
-                freigeben ? 'bg-petrol text-white hover:bg-petrol-dunkel' : 'border border-red-300 bg-white text-red-800 hover:bg-red-50'
+                freigeben ? 'hauptaktion' : 'border border-red-300 bg-white text-red-800 hover:bg-red-50'
               }`}
             >
               {arbeitet ? 'Wird gespeichert …' : freigeben ? 'Jetzt freigeben' : 'Jetzt sperren'}
@@ -79,11 +84,11 @@ export function FreigabePage() {
 
         {stand?.erledigt && (
           <p role="status" className="rounded-md bg-green-50 px-3 py-2 text-sm text-green-900">
-            Erledigt: <span className="font-medium">{stand.email}</span> {STATUS_NAME[stand.status]}.{' '}
+            Gespeichert. <span className="font-medium">{stand.email}</span> {STATUS_NAME[stand.status]}.{' '}
             {stand.status === 'freigegeben' && 'Sag der Person Bescheid. Eine Mail bekommt sie von der App nicht.'}
           </p>
         )}
       </div>
-    </div>
+    </Konto>
   )
 }

@@ -1,8 +1,10 @@
-import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
+import { Entwurfsschutz } from '../components/Entwurfsschutz'
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { useAuth } from '../auth/AuthContext'
 import { Eingabefeld, eingabeKlassen } from '../components/Eingabefeld'
-import { Ladehinweis } from '../components/Ladehinweis'
+import '../components/bewerbung/dokumente.css'
+import { LadeFehler, Ladehinweis } from '../components/Ladehinweis'
 import { LebenslaufBlatt } from '../components/LebenslaufBlatt'
 import { LebenslaufJeBewerbung } from '../components/LebenslaufJeBewerbung'
 import { ProfilfotoKasten } from '../components/ProfilfotoKasten'
@@ -76,6 +78,8 @@ export function ProfilPage() {
   const navigate = useNavigate()
 
   const [formular, setFormular] = useState<Formular>(leeresFormular)
+  const [ladefehler, setLadefehler] = useState(false)
+  const dialog = useRef<HTMLDialogElement>(null)
   const [laedt, setLaedt] = useState(true)
   const [speichert, setSpeichert] = useState(false)
   const [liestPdf, setLiestPdf] = useState(false)
@@ -112,10 +116,7 @@ export function ProfilPage() {
     ladeProfil(userId).then(({ profil, error }) => {
       if (abgebrochen) return
       if (error) {
-        setMeldung({
-          art: 'fehler',
-          text: 'Das Profil konnte nicht geladen werden. Vermutlich ist die Internetverbindung unterbrochen. Bitte lade die Seite neu, bevor du etwas einträgst – sonst überschreibst du beim Speichern dein gespeichertes Profil.',
-        })
+        setLadefehler(true)
       } else if (profil) {
         setFormular(ausProfil(profil))
         setZuletztGespeichert(profil.aktualisiert_am)
@@ -175,7 +176,7 @@ export function ProfilPage() {
 
   async function speichern(event: FormEvent) {
     event.preventDefault()
-    if (!userId) return
+    if (!userId || speichert || erzeugt || liestPdf) return
 
     setSpeichert(true)
     setMeldung(null)
@@ -205,6 +206,7 @@ export function ProfilPage() {
       return
     }
 
+    if (dokument && !window.confirm('Die neue Fassung ersetzt deinen formatierten Lebenslauf samt Profiltext. Möchtest du sie jetzt erstellen?')) return
     setErzeugt(true)
     setMeldung(null)
     const gespeichert = await speichereProfil(userId, zuEingabe(formular))
@@ -240,12 +242,12 @@ export function ProfilPage() {
     const fassung = await speichereLebenslauf(userId, neu)
     setErzeugt(false)
     setDokument(neu)
-    setFassungGeaendert(false)
+    setFassungGeaendert(Boolean(fassung.error))
     setFassungStatus(null)
     if (fassung.error) {
       setMeldung({
         art: 'hinweis',
-        text: 'Die Fassung ist da, ließ sich aber nicht speichern. Word geht in diesem Tab noch. Nach dem Neuladen ist sie weg. Bitte die Datei supabase/migrations/20261212_lebenslauf.sql im Supabase-SQL-Editor ausführen.',
+        text: 'Die Fassung ist noch nicht gespeichert. Lade sie als Word-Datei herunter oder versuche noch einmal, die Fassung zu speichern.',
       })
       return
     }
@@ -261,6 +263,7 @@ export function ProfilPage() {
     const { error } = await speichereLebenslauf(userId, neu)
     setFassungSpeichert(false)
     if (error) {
+      setFassungGeaendert(true)
       setFassungStatus('Speichern hat nicht geklappt. Bitte noch einmal versuchen.')
       return false
     }
@@ -329,278 +332,306 @@ export function ProfilPage() {
     }
   }
 
+  useEffect(() => {
+    if (laedt) return
+    const id = window.location.hash.slice(1)
+    if (id) document.getElementById(id)?.scrollIntoView()
+  }, [laedt])
+
+
+  if (ladefehler) {
+    return <LadeFehler titel="Dein Profil konnte nicht geladen werden." text="Prüfe deine Verbindung und lade die Seite erneut. Deine gespeicherten Angaben bleiben erhalten." />
+  }
   if (laedt) {
     return <Ladehinweis text="Profil wird geladen …" />
   }
 
+  const vorschau = (
+    <LebenslaufBlatt
+      name={dokument ? formular.vollname.trim() : BEISPIEL_NAME}
+      kontakt={dokument ? kontakt : BEISPIEL_KONTAKT}
+      dokument={mitFarbe({ ...(dokument ?? BEISPIEL_LEBENSLAUF), vorlage }, farbe)}
+      fotoUrl={fotoUrl}
+    />
+  )
+  const vorschauTitel = `${dokument ? 'Vorschau' : 'Beispiel'} · ${VORLAGEN[vorlage].name}`
+  const blockiert = erzeugt || speichert || liestPdf
+  const vorschauKnopf = (
+    <button type="button" className="min-h-11 rounded-md border border-petrol px-4 text-sm font-medium text-petrol hover:bg-petrol-hell" onClick={() => dialog.current?.showModal()}>
+      Vorschau öffnen
+    </button>
+  )
+
   return (
     <div className="space-y-8">
-      <div className="rounded-2xl bg-petrol-dunkel px-5 py-6 text-white sm:px-7">
-        <p className="text-xs font-medium tracking-[0.18em] text-orange uppercase">Werkstatt</p>
-        <h1 className="mt-2 font-titel text-3xl sm:text-4xl">Lebenslauf</h1>
-        <p className="mt-3 max-w-2xl text-sm leading-relaxed text-white/80">
-          Foto hochladen, Format wählen, Inhalt eintragen. Die Vorschau zeigt sofort, wie das Blatt wirkt.
-          Danach setzt die App deine Fassung für Word und PDF.
-        </p>
-        <ol className="mt-5 grid gap-2 text-sm sm:grid-cols-4">
-          {['Foto', 'Format', 'Inhalt', 'Fassung'].map((schritt, index) => (
-            <li key={schritt} className="rounded-xl bg-white/10 px-3 py-2">
-              <span className="block text-[11px] tracking-[0.14em] text-orange uppercase">0{index + 1}</span>
-              {schritt}
-            </li>
-          ))}
-        </ol>
-      </div>
-
-      {userId && (
+      <Entwurfsschutz aktiv={geaendert || fassungGeaendert} />
+      <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="mb-2 text-xs font-medium tracking-[0.16em] text-petrol uppercase">Schritt 1</p>
-          <ProfilfotoKasten userId={userId} onFoto={(url, bild) => { setFotoUrl(url); setFotoBild(bild) }} />
-        </div>
-      )}
-
-      <form onSubmit={speichern} className="space-y-8">
-        <section className="space-y-5 rounded-2xl border border-petrol/10 bg-white p-4 sm:p-5">
-          <VorlagenAuswahl
-            wert={vorlage}
-            gesperrt={fassungSpeichert || erzeugt}
-            fotoUrl={fotoUrl}
-            farbe={farbe}
-            onWahl={(neu) => void vorlageWaehlen(neu)}
-          />
-          <FarbAuswahl
-            wert={farbe}
-            standard={VORLAGEN[vorlage].akzent}
-            gesperrt={fassungSpeichert || erzeugt}
-            onWahl={(neu) => void farbeWaehlen(neu)}
-            onVorschau={setFarbe}
-          />
-          <div className="flex flex-wrap items-end justify-between gap-2">
-            <div>
-              <p className="text-xs font-medium tracking-[0.16em] text-petrol uppercase">Vorschau</p>
-              <h2 className="font-titel text-2xl text-tinte">{VORLAGEN[vorlage].name}</h2>
-            </div>
-            <p className="text-sm text-gray-600">
-              {dokument ? 'Mit deinen Angaben.' : 'Mit Beispieltext, bis die Fassung erstellt ist.'}
-            </p>
-          </div>
-          <div className="cv-vorschau">
-            <LebenslaufBlatt
-              name={dokument ? formular.vollname.trim() : BEISPIEL_NAME}
-              kontakt={dokument ? kontakt : BEISPIEL_KONTAKT}
-              dokument={mitFarbe({ ...(dokument ?? BEISPIEL_LEBENSLAUF), vorlage }, farbe)}
-              fotoUrl={fotoUrl}
-            />
-          </div>
-        </section>
-
-        <fieldset className="space-y-4 rounded-2xl border border-petrol/10 bg-white p-4 sm:p-5">
-          <legend className="px-1 font-medium">Kontaktdaten für den Briefkopf</legend>
-          <div className="grid gap-4 md:grid-cols-2">
-            <Eingabefeld label="Vollständiger Name">
-              <input
-                className={eingabeKlassen}
-                autoComplete="name"
-                value={formular.vollname}
-                onChange={(e) => aendern('vollname', e.target.value)}
-              />
-            </Eingabefeld>
-            <Eingabefeld label="E-Mail für Bewerbungen">
-              <input
-                type="email"
-                className={eingabeKlassen}
-                autoComplete="email"
-                value={formular.kontakt_email}
-                onChange={(e) => aendern('kontakt_email', e.target.value)}
-              />
-            </Eingabefeld>
-            <Eingabefeld label="Straße und Hausnummer">
-              <input
-                className={eingabeKlassen}
-                autoComplete="street-address"
-                value={formular.strasse}
-                onChange={(e) => aendern('strasse', e.target.value)}
-              />
-            </Eingabefeld>
-            <Eingabefeld label="PLZ und Ort">
-              <input
-                className={eingabeKlassen}
-                value={formular.plz_ort}
-                onChange={(e) => aendern('plz_ort', e.target.value)}
-              />
-            </Eingabefeld>
-            <Eingabefeld label="Telefon">
-              <input
-                type="tel"
-                className={eingabeKlassen}
-                autoComplete="tel"
-                value={formular.telefon}
-                onChange={(e) => aendern('telefon', e.target.value)}
-              />
-            </Eingabefeld>
-          </div>
-        </fieldset>
-
-        <fieldset id="lebenslauf" className="space-y-4 rounded-2xl border border-petrol/10 bg-white p-4 sm:p-5">
-          <legend className="px-1 font-medium">Schritt 3 · Inhalt</legend>
-
-          <div>
-            <label className="inline-block cursor-pointer rounded-md border border-petrol px-4 py-2 text-sm font-medium text-petrol hover:bg-petrol-hell">
-              {liestPdf ? 'PDF wird gelesen …' : 'Eigenen Lebenslauf als PDF einlesen'}
-              <input
-                type="file"
-                accept="application/pdf,.pdf"
-                className="sr-only"
-                disabled={liestPdf}
-                onChange={pdfAusgewaehlt}
-              />
-            </label>
-            <p className="mt-1 text-xs text-gray-500">
-              Das ist dein bisheriger Lebenslauf, keine Formatvorlage. Die Datei wird nur im Browser ausgelesen, nicht
-              hochgeladen.
-            </p>
-          </div>
-
-          <Eingabefeld
-            label="Lebenslauf als Text"
-            hinweis="Du kannst den Text hier korrigieren oder direkt einfügen."
-          >
-            <textarea
-              className={`${eingabeKlassen} min-h-80 font-mono text-sm`}
-              value={formular.cv_text}
-              onChange={(e) => aendern('cv_text', e.target.value)}
-            />
-          </Eingabefeld>
-
-          <Eingabefeld
-            label="Ergänzungen"
-            hinweis="Was nicht im Lebenslauf steht, aber helfen kann: Projekte, Ehrenamt, Motivation, Umzugspläne …"
-          >
-            <textarea
-              className={`${eingabeKlassen} min-h-32`}
-              value={formular.zusatz}
-              onChange={(e) => aendern('zusatz', e.target.value)}
-            />
-          </Eingabefeld>
-        </fieldset>
-
-        {meldung && <p className={`rounded-md p-3 text-sm ${meldungKlassen[meldung.art]}`}>{meldung.text}</p>}
-
-        <div className="flex flex-wrap items-center gap-4">
-          <button
-            type="submit"
-            disabled={speichert || liestPdf}
-            className="rounded-md bg-petrol px-5 py-2 font-medium text-white hover:bg-petrol-dunkel disabled:opacity-50"
-          >
-            {speichert ? 'Wird gespeichert …' : 'Text speichern'}
-          </button>
-          <span className="text-sm text-gray-500">
-            {geaendert
-              ? 'Ungespeicherte Änderungen'
-              : zuletztGespeichert
-                ? `Zuletzt gespeichert: ${new Date(zuletztGespeichert).toLocaleString('de-DE')}`
-                : 'Noch nicht gespeichert'}
-          </span>
-        </div>
-      </form>
-
-      <section className="space-y-4 rounded-2xl border border-petrol/10 bg-white p-4 sm:p-5">
-        <div>
-          <p className="text-xs font-medium tracking-[0.16em] text-petrol uppercase">Schritt 4</p>
-          <h2 className="font-titel text-2xl text-tinte">Fassung zum Verschicken</h2>
-          <p className="mt-1 text-sm text-gray-600">
-            Die Fassung übernimmt nur Angaben aus dem Text oben. Was dort nicht steht, bleibt leer. Prüfe sie, bevor du
-            sie verschickst.
+          <h1>Lebenslauf</h1>
+          <p className="mt-2 max-w-xl text-gray-600">
+            Dein Text ist die Grundlage für jede Bewerbung. Für Word und PDF kannst du daraus eine eigene Fassung erstellen.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => void lebenslaufErstellen()}
-          disabled={erzeugt || liestPdf}
-          className="rounded-md bg-petrol px-5 py-2 font-medium text-white hover:bg-petrol-dunkel disabled:opacity-50"
-        >
-          {erzeugt ? 'Wird gesetzt …' : dokument ? 'Neu setzen' : 'Lebenslauf erstellen'}
-        </button>
-        {dokument && (
-          <div className="space-y-4">
-            <Eingabefeld
-              label="Profiltext"
-              hinweis={
-                dokument.kurzprofil.trim()
-                  ? `Steht in jedem Design oben. ${dokument.kurzprofil.length} von ${PROFIL_MAX} Zeichen.`
-                  : 'Noch leer. Ohne Profiltext fehlt oben der Absatz. Schreib zwei, drei Sätze oder lass neu setzen.'
-              }
+        {vorschauKnopf}
+      </header>
+
+      <nav className="flex flex-wrap gap-x-5 border-y border-tinte/15 text-sm font-medium text-petrol" aria-label="Lebenslauf bearbeiten">
+        {[
+          ['lebenslauf', 'Inhalt'], ['kontakt', 'Kontakt'], ['gestaltung', 'Gestaltung'],
+          ['fassung', 'Fassung & Export'], ['je-bewerbung', 'Je Bewerbung'], ['unterschrift', 'Unterschrift'],
+        ].map(([ziel, name]) => (
+          <a key={ziel} href={`#${ziel}`} className="inline-flex min-h-11 items-center hover:underline">{name}</a>
+        ))}
+      </nav>
+
+      <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="min-w-0 space-y-8">
+          <form id="cv-daten" onSubmit={speichern} className="space-y-6">
+            <fieldset id="lebenslauf" disabled={blockiert} className="space-y-4 rounded-2xl border border-petrol/10 bg-white p-4 sm:p-5">
+              <legend className="px-1 font-medium">Dein bisheriger Lebenslauf</legend>
+
+              <div>
+                <label className="inline-flex min-h-11 items-center cursor-pointer has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-petrol rounded-md border border-petrol px-4 py-2 text-sm font-medium text-petrol hover:bg-petrol-hell">
+                  {liestPdf ? 'PDF wird gelesen …' : 'PDF einlesen'}
+                  <input
+                    type="file"
+                    accept="application/pdf,.pdf"
+                    className="sr-only"
+                    disabled={liestPdf}
+                    onChange={pdfAusgewaehlt}
+                  />
+                </label>
+                <p className="mt-1 text-xs text-gray-500">
+                  Die Datei bleibt im Browser. Prüfe den erkannten Text vor dem Speichern.
+                </p>
+              </div>
+
+              <Eingabefeld
+                label="Lebenslauf als Text"
+                hinweis="Du kannst den Text hier korrigieren oder direkt einfügen."
+              >
+                <textarea
+                  className={`${eingabeKlassen} min-h-52 leading-relaxed`}
+                  value={formular.cv_text}
+                  onChange={(e) => aendern('cv_text', e.target.value)}
+                />
+              </Eingabefeld>
+
+              <Eingabefeld
+                label="Ergänzungen"
+                hinweis="Was nicht im Lebenslauf steht, aber helfen kann: Projekte, Ehrenamt, Motivation, Umzugspläne …"
+              >
+                <textarea
+                  className={`${eingabeKlassen} min-h-32`}
+                  value={formular.zusatz}
+                  onChange={(e) => aendern('zusatz', e.target.value)}
+                />
+              </Eingabefeld>
+            </fieldset>
+
+            <fieldset id="kontakt" disabled={blockiert} className="space-y-4 rounded-2xl border border-petrol/10 bg-white p-4 sm:p-5">
+              <legend className="px-1 font-medium">Kontaktdaten</legend>
+              <div className="grid gap-4 md:grid-cols-2">
+                <Eingabefeld label="Vollständiger Name">
+                  <input
+                    className={eingabeKlassen}
+                    autoComplete="name"
+                    value={formular.vollname}
+                    onChange={(e) => aendern('vollname', e.target.value)}
+                  />
+                </Eingabefeld>
+                <Eingabefeld label="E-Mail für Bewerbungen">
+                  <input
+                    type="email"
+                    className={eingabeKlassen}
+                    autoComplete="email"
+                    value={formular.kontakt_email}
+                    onChange={(e) => aendern('kontakt_email', e.target.value)}
+                  />
+                </Eingabefeld>
+                <Eingabefeld label="Straße und Hausnummer">
+                  <input
+                    className={eingabeKlassen}
+                    autoComplete="street-address"
+                    value={formular.strasse}
+                    onChange={(e) => aendern('strasse', e.target.value)}
+                  />
+                </Eingabefeld>
+                <Eingabefeld label="PLZ und Ort">
+                  <input
+                    className={eingabeKlassen}
+                    value={formular.plz_ort}
+                    onChange={(e) => aendern('plz_ort', e.target.value)}
+                  />
+                </Eingabefeld>
+                <Eingabefeld label="Telefon">
+                  <input
+                    type="tel"
+                    className={eingabeKlassen}
+                    autoComplete="tel"
+                    value={formular.telefon}
+                    onChange={(e) => aendern('telefon', e.target.value)}
+                  />
+                </Eingabefeld>
+              </div>
+            </fieldset>
+
+            <div className="flex flex-wrap items-center gap-4">
+              <button
+                type="submit"
+                disabled={blockiert}
+                className="rounded-md bg-petrol px-5 py-2 font-medium text-white hover:bg-petrol-dunkel disabled:opacity-50"
+              >
+                {speichert ? 'Wird gespeichert …' : 'Angaben speichern'}
+              </button>
+              <span role="status" className="text-sm text-gray-600">
+                {geaendert
+                  ? 'Ungespeicherte Änderungen'
+                  : zuletztGespeichert
+                    ? `Zuletzt gespeichert: ${new Date(zuletztGespeichert).toLocaleString('de-DE')}`
+                    : 'Noch nicht gespeichert'}
+              </span>
+            </div>
+          </form>
+
+          <section id="gestaltung" className="space-y-5 border-t border-tinte/15 pt-6">
+            <VorlagenAuswahl
+              wert={vorlage}
+              gesperrt={fassungSpeichert || erzeugt}
+              fotoUrl={fotoUrl}
+              farbe={farbe}
+              onWahl={(neu) => void vorlageWaehlen(neu)}
+            />
+            <FarbAuswahl
+              wert={farbe}
+              standard={VORLAGEN[vorlage].akzent}
+              gesperrt={fassungSpeichert || erzeugt}
+              onWahl={(neu) => void farbeWaehlen(neu)}
+              onVorschau={setFarbe}
+            />
+            {dokument && <p role="status" className="text-sm text-gray-600">{fassungSpeichert ? 'Wird gespeichert …' : fassungStatus || 'Format und Farbe werden mit deiner Fassung gespeichert.'}</p>}
+            <div className="lg:hidden">{vorschauKnopf}</div>
+            {userId && <ProfilfotoKasten userId={userId} onFoto={(url, bild) => { setFotoUrl(url); setFotoBild(bild) }} />}
+          </section>
+
+          <section id="fassung" className="space-y-4 border-t border-tinte/15 pt-6">
+            <h2 className="font-titel text-2xl text-tinte">Fassung &amp; Export</h2>
+            <p className="text-sm text-gray-600">
+              {dokument ? 'Hast du Stationen oder Ergänzungen geändert? Erstelle die Fassung neu, um sie zu übernehmen.' : 'Beim Erstellen werden deine Angaben gespeichert. Die KI ordnet deinen Text und deine Ergänzungen in die Vorlage ein.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                if (document.querySelector<HTMLFormElement>('#cv-daten')?.reportValidity()) void lebenslaufErstellen()
+              }}
+              disabled={blockiert || fassungSpeichert}
+              className="rounded-md bg-petrol px-5 py-2 font-medium text-white hover:bg-petrol-dunkel disabled:opacity-50"
             >
-              <textarea
-                value={dokument.kurzprofil}
-                maxLength={PROFIL_MAX}
-                rows={4}
-                disabled={fassungSpeichert || erzeugt}
-                onChange={(e) => {
-                  setDokument({ ...dokument, kurzprofil: e.target.value })
-                  setFassungGeaendert(true)
-                  setFassungStatus(null)
-                }}
-                className={eingabeKlassen}
-              />
-            </Eingabefeld>
-            <div className="flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={() =>
-                  void fassungSichern(
-                    { ...dokument, kurzprofil: dokument.kurzprofil.replace(/\s+/g, ' ').trim() },
-                    'Profiltext gespeichert.',
-                  )
-                }
-                disabled={!fassungGeaendert || fassungSpeichert || erzeugt}
-                className="rounded-md border border-petrol px-4 py-2 text-sm font-medium text-petrol hover:bg-petrol-hell disabled:opacity-50"
-              >
-                {fassungSpeichert ? 'Wird gespeichert …' : 'Profiltext speichern'}
-              </button>
-              {fassungStatus && (
-                <span role="status" className="text-sm text-gray-600">
-                  {fassungStatus}
-                </span>
-              )}
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => void alsWord()}
-                disabled={wordLaeuft}
-                className="rounded-md bg-petrol px-4 py-2 text-sm font-medium text-white hover:bg-petrol-dunkel disabled:opacity-50"
-              >
-                {wordLaeuft ? 'Wird erstellt …' : 'Als Word (.docx)'}
-              </button>
-              {/* Ohne ungespeicherte Änderung ein echter Link: Den blockiert kein Browser und er kann nicht still scheitern. */}
-              {!fassungGeaendert && (
-                <a
-                  href="/lebenslauf/druck"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="rounded-md border border-petrol px-4 py-2 text-sm font-medium text-petrol hover:bg-petrol-hell"
+              {erzeugt ? 'Lebenslauf wird erstellt …' : dokument ? 'Fassung neu erstellen' : 'Lebenslauf erstellen'}
+            </button>
+            {dokument && (
+              <div className="space-y-4">
+                <Eingabefeld
+                  label="Profiltext"
+                  hinweis={
+                    dokument.kurzprofil.trim()
+                      ? `Steht in jedem Design oben. ${dokument.kurzprofil.length} von ${PROFIL_MAX} Zeichen.`
+                      : 'Noch leer. Ohne Profiltext fehlt oben der Absatz. Schreib zwei, drei Sätze oder lass neu setzen.'
+                  }
                 >
-                  Als PDF ↗
-                </a>
-              )}
-              <button
-                type="button"
-                hidden={!fassungGeaendert}
-                onClick={() => void alsPdf()}
-                disabled={fassungSpeichert}
-                className="rounded-md border border-petrol px-4 py-2 text-sm font-medium text-petrol hover:bg-petrol-hell"
-              >
-                Speichern und als PDF
-              </button>
-            </div>
-          </div>
-        )}
-      </section>
+                  <textarea
+                    value={dokument.kurzprofil}
+                    maxLength={PROFIL_MAX}
+                    rows={4}
+                    disabled={fassungSpeichert || erzeugt}
+                    onChange={(e) => {
+                      setDokument({ ...dokument, kurzprofil: e.target.value })
+                      setFassungGeaendert(true)
+                      setFassungStatus(null)
+                    }}
+                    className={eingabeKlassen}
+                  />
+                </Eingabefeld>
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void fassungSichern(
+                        { ...dokument, kurzprofil: dokument.kurzprofil.replace(/\s+/g, ' ').trim() },
+                        'Profiltext gespeichert.',
+                      )
+                    }
+                    disabled={!fassungGeaendert || fassungSpeichert || erzeugt}
+                    className="rounded-md border border-petrol px-4 py-2 text-sm font-medium text-petrol hover:bg-petrol-hell disabled:opacity-50"
+                  >
+                    {fassungSpeichert ? 'Wird gespeichert …' : 'Fassung speichern'}
+                  </button>
+                  {fassungStatus && (
+                    <span role="status" className="text-sm text-gray-600">
+                      {fassungStatus}
+                    </span>
+                  )}
+                </div>
+                {geaendert && <p className="text-sm text-amber-900">Speichere deine Angaben vor dem PDF-Export. Die Druckansicht lädt die gespeicherten Kontaktdaten.</p>}
+                <div className="flex flex-wrap gap-2">
+                  <div className="lg:hidden">{vorschauKnopf}</div>
+                  <button
+                    type="button"
+                    onClick={() => void alsWord()}
+                    disabled={wordLaeuft || erzeugt || fassungSpeichert}
+                    className="rounded-md bg-petrol px-4 py-2 text-sm font-medium text-white hover:bg-petrol-dunkel disabled:opacity-50"
+                  >
+                    {wordLaeuft ? 'Wird erstellt …' : 'Als Word (.docx)'}
+                  </button>
+                  {/* Ohne ungespeicherte Änderung ein echter Link: Den blockiert kein Browser und er kann nicht still scheitern. */}
+                  {!fassungGeaendert && !fassungSpeichert && !erzeugt && (
+                    <a
+                      href="/lebenslauf/druck"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="rounded-md border border-petrol px-4 py-2 text-sm font-medium text-petrol hover:bg-petrol-hell"
+                    >
+                      Als PDF ↗
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    hidden={!fassungGeaendert}
+                    onClick={() => void alsPdf()}
+                    disabled={fassungSpeichert || erzeugt}
+                    className="rounded-md border border-petrol px-4 py-2 text-sm font-medium text-petrol hover:bg-petrol-hell"
+                  >
+                    Speichern und als PDF
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
+        </div>
 
-      {/* Eigener Bereich außerhalb des Formulars: Die Unterschrift wird sofort gespeichert. */}
+        <aside aria-label="Lebenslauf-Vorschau" className="sticky top-24 hidden min-w-0 space-y-3 lg:block">
+          <h2 className="text-sm font-semibold text-tinte">{vorschauTitel}</h2>
+          <div className="cv-vorschau cv-arbeitsprobe">{vorschau}</div>
+          <p className="text-sm text-gray-600">
+            {dokument ? 'Die Vorschau zeigt deine formatierte Fassung.' : 'Beispieltext, bis du deine erste Fassung erstellst.'}
+          </p>
+        </aside>
+      </div>
+      <dialog ref={dialog} aria-labelledby="cv-dialog-titel" className="m-auto w-4xl max-w-full rounded-lg bg-white text-tinte backdrop:bg-black/60">
+        <header className="flex flex-wrap items-center justify-between gap-2 p-4">
+          <h2 id="cv-dialog-titel" className="font-semibold">{vorschauTitel}</h2>
+          <button type="button" className="min-h-11 rounded-md border border-petrol px-4 text-sm font-medium text-petrol" onClick={() => dialog.current?.close()}>Schließen</button>
+        </header>
+        <div className="cv-vorschau cv-gross">{vorschau}</div>
+      </dialog>
+
+      {meldung && (
+        <div role={meldung.art === 'fehler' ? 'alert' : 'status'} className={`sticky bottom-4 z-10 flex items-center justify-between gap-3 rounded-md border border-current p-3 text-sm ${meldungKlassen[meldung.art]}`}>
+          <p>{meldung.text}</p>
+          <button type="button" onClick={() => setMeldung(null)} className="min-h-11 underline">Schließen</button>
+        </div>
+      )}
       <LebenslaufJeBewerbung />
-
       {userId && <UnterschriftKasten userId={userId} />}
     </div>
   )

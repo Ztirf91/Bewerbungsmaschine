@@ -11,7 +11,7 @@ export const BILD_HOEHE = 1024
 const ABFRAGE = '(prefers-reduced-motion: reduce)'
 
 /** Systemeinstellung „Bewegung reduzieren“ – dann gibt es nur ruhiges Licht, keine Bewegung. */
-export function useBewegungReduziert() {
+function useBewegungReduziert() {
   return useSyncExternalStore(
     (melden) => {
       const liste = window.matchMedia(ABFRAGE)
@@ -35,7 +35,7 @@ interface Props {
 
 export function MaschinenBild({ arbeitet = false, children }: Props) {
   const reduziert = useBewegungReduziert()
-  const bewegt = !reduziert
+  const bewegt = arbeitet && !reduziert
   const klassen = ['m-licht', arbeitet ? 'm-arbeitet' : '', bewegt ? 'm-bewegt' : ''].join(' ')
 
   return (
@@ -43,7 +43,7 @@ export function MaschinenBild({ arbeitet = false, children }: Props) {
       {/* Warmer Schein hinter der Maschine: In der dunklen Werkstatt ist sie die Lichtquelle. */}
       <div className={`m-schein ${arbeitet ? 'm-schein-stark' : ''}`} aria-hidden="true" />
       {/* Freigestelltes Bild mit durchsichtigem Hintergrund und eigenem Schatten (aus maschine.webp erzeugt). */}
-      <img src="/media/maschine-frei.webp" alt="" className="absolute inset-0 h-full w-full select-none" draggable={false} />
+      <img src="/media/maschine-frei.webp" alt="Die Bewerbungsmaschine mit Stärken-Scanner, Floskelfilter und dem Regler „Mehr Ich“" fetchPriority="high" className="absolute inset-0 h-full w-full select-none" draggable={false} />
 
       <svg
         viewBox={`0 0 ${BILD_BREITE} ${BILD_HOEHE}`}

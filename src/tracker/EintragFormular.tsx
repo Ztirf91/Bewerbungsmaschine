@@ -4,7 +4,7 @@ import { formatiereDatum, heuteIso } from '../lib/datum'
 import { KANAL_WERTE, STATUS_WERTE, type BewerbungStatus, type FruehereBewerbung, type Idee, type Kanal } from '../types'
 import { trageBewerbungEin, type Eintrag } from './eintragen'
 
-const feld = 'w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm focus:border-petrol focus:outline-none'
+const feld = 'min-h-11 w-full min-w-0 max-w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm focus:border-petrol focus:outline-none'
 
 function leer(pfade: Idee[]): Eintrag {
   return {
@@ -48,7 +48,7 @@ export function EintragFormular({ pfade, onEingetragen, onAbbrechen, onNichtAnge
 
   async function absenden(trotzDuplikat: boolean) {
     if (!werte.firma.trim() || !werte.stelle.trim()) {
-      setFehler('Firma und Stelle braucht es mindestens.')
+      setFehler('Bitte gib Firma und Stelle an.')
       return
     }
     if (werte.job_url.trim() && !/^https?:\/\//i.test(werte.job_url.trim())) {
@@ -73,12 +73,11 @@ export function EintragFormular({ pfade, onEingetragen, onAbbrechen, onNichtAnge
   }
 
   return (
-    <form onSubmit={abschicken} className="space-y-3 rounded-xl border border-petrol-rand bg-petrol-hell/30 p-4">
+    <form onSubmit={abschicken} className="space-y-4 rounded-lg border border-petrol-rand bg-petrol-hell/30 p-3 sm:p-5">
       <div>
         <h2 className="text-lg font-semibold">Bewerbung von Hand eintragen</h2>
         <p className="mt-1 text-sm text-gray-600">
-          Für Bewerbungen, die du woanders abgeschickt hast: per Mail, im Portal einer Firma, persönlich. Nur Firma und
-          Stelle sind Pflicht. Ein Anschreiben entsteht dabei nicht.
+          So erfasst du Bewerbungen, die du außerhalb der App verschickt hast. Nur Firma und Stelle sind Pflicht.
         </p>
       </div>
 
@@ -152,7 +151,7 @@ export function EintragFormular({ pfade, onEingetragen, onAbbrechen, onNichtAnge
           <label className="block text-sm sm:col-span-2">
             <span className="mb-1 block font-medium">Text der Anzeige</span>
             <textarea value={werte.job_text} onChange={(e) => setze('job_text', e.target.value)} rows={4} className={feld} />
-            <span className="mt-1 block text-xs text-gray-500">Lohnt sich, wenn ein Gespräch ansteht: Die Vorbereitung und das Probegespräch brauchen ihn.</span>
+            <span className="mt-1 block text-sm text-gray-600">Mit dem Anzeigentext kannst du später das Gespräch vorbereiten und üben.</span>
           </label>
           <label className="block text-sm sm:col-span-2">
             <span className="mb-1 block font-medium">Notizen</span>
@@ -161,7 +160,7 @@ export function EintragFormular({ pfade, onEingetragen, onAbbrechen, onNichtAnge
         </div>
       ) : (
         <button type="button" onClick={() => setMehr(true)} className="text-sm font-medium text-petrol underline">
-          Mehr angeben: Ort, Link, Anzeigentext, Termin, Notizen
+          Ort, Link, Anzeigentext oder Termin ergänzen
         </button>
       )}
 
@@ -190,7 +189,7 @@ export function EintragFormular({ pfade, onEingetragen, onAbbrechen, onNichtAnge
 
       <div className="flex flex-wrap gap-2">
         <button type="submit" disabled={sendet} className="rounded-md bg-petrol px-4 py-2 text-sm font-medium text-white hover:bg-petrol-dunkel disabled:opacity-50">
-          {sendet ? 'Wird eingetragen …' : 'Eintragen'}
+          {sendet ? 'Wird eingetragen …' : 'Bewerbung eintragen'}
         </button>
         <button type="button" onClick={onAbbrechen} disabled={sendet} className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium hover:bg-gray-50 disabled:opacity-50">
           Abbrechen

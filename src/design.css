@@ -1,0 +1,257 @@
+@font-face {
+  font-family: "Instrument Sans";
+  src: url(/fonts/instrument-sans-latin-wght-normal.woff2) format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: Newsreader;
+  src: url(/fonts/newsreader-latin-wght-normal.woff2) format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: Newsreader;
+  src: url(/fonts/newsreader-latin-wght-italic.woff2) format("woff2");
+  font-weight: 200 800;
+  font-style: italic;
+  font-display: swap;
+}
+@theme {
+  --font-sans: "Instrument Sans", system-ui, sans-serif;
+  --text-xs: .8125rem;
+  --text-xs--line-height: 1.45;
+  --radius-lg: .5rem;
+  --radius-xl: .625rem;
+  --radius-2xl: .75rem;
+  --color-gray-500: #56616c;
+  --color-gray-600: #475460;
+}
+:root {
+  --background: #10151f;
+  --surface: #181f2c;
+  --surface-raised: #222b38;
+  --surface-hover: #2b3645;
+  --foreground: #f6ecda;
+  --foreground-muted: #d3d4d7;
+  --foreground-subtle: #acb2bb;
+  --accent: #f48a40;
+  --accent-hover: #ffa65e;
+  --accent-active: #e77b31;
+  --brass: #dab681;
+  --border: #ffffff29;
+  --border-strong: #788493;
+  --paper: #fcfbf7;
+  --ink: #182530;
+  --success: #17655e;
+  --warning: #8d5014;
+  --danger: #a92c24;
+  --info: #244e78;
+  --focus-ring: #ffb364;
+  --display: clamp(2rem, 5.25vw, 4.875rem);
+  --title: clamp(1.9rem, 3vw, 2.5rem);
+  --section: clamp(2.125rem, 4vw, 3.75rem);
+  --reading: 1.6;
+  --label-weight: 600;
+  --tracking: .15em;
+  --gutter: clamp(1.125rem, 6vw, 6rem);
+  --section-space: clamp(3rem, 6.5vw, 6.5rem);
+  --measure: 78rem;
+  --rail: 15rem;
+  --layer-nav: 30;
+  --lift: 0 16px 48px #060a1033;
+  --input-border: #839095;
+  --feedback: 100ms;
+  --hover: 160ms;
+  --reveal: 220ms;
+}
+.werkstatt {
+  --color-tinte: var(--foreground);
+  --color-petrol-dunkel: var(--foreground);
+  background-color: var(--background);
+  color: var(--foreground);
+}
+.arbeitsflaeche, .werkstatt dialog, .werkstatt [role=dialog], .werkstatt .bg-white {
+  --color-tinte: var(--ink);
+  --color-petrol-dunkel: #124e4a;
+  --focus-ring: #17655e;
+}
+@layer base {
+  .werkstatt :is(.arbeitsflaeche, dialog, [role=dialog], .bg-white) {color: var(--ink)}
+  button, a, summary {touch-action: manipulation}
+  input, select, textarea {accent-color: var(--success)}
+}
+:where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+:where(button, a, summary):active {transition-duration: var(--feedback)}
+:where(.werkstatt) .lucide {flex: none; stroke-width: 1.75}
+.rahmen {width: min(var(--measure), 100% - 2 * var(--gutter)); margin-inline: auto}
+.marke {
+  display: inline-flex;
+  align-items: center;
+  gap: .75rem;
+  font: 600 1.5rem/1 var(--font-titel);
+  letter-spacing: -.035em;
+}
+.marke span {padding-top: .25em}
+.startkopf, .startkopf nav, .startkopf a, .aktionen, .aktionen a, .hauptaktion {
+  display: flex;
+  align-items: center;
+}
+.startkopf {
+  justify-content: space-between;
+  min-height: 5.75rem;
+  border-bottom: 1px solid var(--border);
+  gap: .5rem;
+}
+.startkopf nav {gap: 2rem}
+.startkopf a:not(.marke), .aktionen a:not(.hauptaktion) {
+  font-size: .9375rem;
+  font-weight: 500;
+  gap: .625rem;
+  min-height: 44px;
+}
+.startkopf a:not(.marke):hover, .aktionen a:not(.hauptaktion):hover {color: var(--accent-hover)}
+.anmelden {padding-inline: 1.25rem; border: 1px solid #ffffff59; border-radius: var(--radius-lg)}
+.anmelden:hover {border-color: currentColor}
+.einstieg {overflow: clip}
+.auftakt {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 49% 51%;
+  padding-block: clamp(5rem, 8.5vw, 9rem);
+}
+.botschaft {grid-area: 1/1; position: relative}
+.buehne {grid-area: 1/2; width: 109%; margin-left: -3%; position: relative}
+.buehne::before, .buehne::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+.buehne::before {
+  inset: -42% -20%;
+  background: radial-gradient(ellipse, #364355 0%, #23304280 40%, transparent 70%);
+}
+.buehne::after {
+  inset: 86% 4% 1%;
+  background: radial-gradient(ellipse, #0009, transparent 70%);
+}
+.buehne > div {z-index: 1}
+.rubrik {
+  display: flex;
+  align-items: center;
+  gap: .875rem;
+  font-size: .8125rem;
+  letter-spacing: var(--tracking);
+  text-transform: uppercase;
+  color: var(--brass);
+  font-weight: var(--label-weight);
+}
+.rubrik::before {content: ""; width: 2rem; height: 2px; background: var(--accent)}
+.einstieg h1, .einstieg h2, .konto h1 {
+  font: 450 var(--display)/1.04 var(--font-titel);
+  letter-spacing: -.048em;
+  margin-top: 2rem;
+  color: var(--foreground);
+}
+.einstieg em, .konto em {color: var(--accent-hover); font-weight: 400}
+.vorspann, .zugang > div + div, #ausschnitt p {
+  font-size: clamp(1.0625rem, 1.4vw, 1.25rem);
+  line-height: var(--reading);
+  color: var(--foreground-muted);
+  max-width: 46ch;
+}
+.vorspann {margin-top: 1.5rem; max-width: 43ch}
+.aktionen {gap: .75rem 2rem; flex-wrap: wrap; margin-top: 2rem}
+.hauptaktion {
+  justify-content: center;
+  gap: 1rem;
+  min-height: 52px;
+  padding: .75rem 1.5rem;
+  color: var(--background);
+  font-size: 1rem;
+  font-weight: 650;
+  background: var(--accent);
+  border-radius: var(--radius-lg);
+}
+.hauptaktion:not(:disabled):hover {background: var(--accent-hover)}
+.hauptaktion:not(:disabled):active {background: var(--accent-active)}
+.hauptaktion:disabled {opacity: .7}
+.freigabe-info {font-size: .875rem; color: var(--foreground-subtle); margin-top: 1rem}
+.einblick {background: var(--surface); border-block: 1px solid var(--border)}
+.einblick, .zugang {padding-block: var(--section-space)}
+.einstieg h2 {font-size: var(--section); margin-top: 1.5rem; line-height: 1.1}
+.rundgang, .zugang {display: grid; grid-template-columns: 2fr 3fr; gap: 8%}
+.rundgang {margin-top: 3rem}
+.rundgang button {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  width: 100%;
+  border-top: 1px solid var(--border);
+  padding-block: 1.25rem;
+  font-size: 1.1875rem;
+  text-align: left;
+}
+.rundgang button:last-child {border-bottom: 1px solid var(--border)}
+.rundgang button svg:last-child {margin-left: auto}
+.rundgang button[aria-pressed=true], .rundgang button:hover {color: var(--accent-hover)}
+.rundgang button[aria-pressed=true] {border-top-color: currentColor}
+#ausschnitt h3 {font: 500 2rem/1.2 var(--font-titel); letter-spacing: -.025em}
+#ausschnitt p {font-size: 1.0625rem; margin-block: .75rem 1.5rem; max-width: 62ch}
+#ausschnitt img {width: 100%; border-radius: var(--radius-lg); box-shadow: var(--lift)}
+.zugang {grid-template-columns: 1fr 1fr; align-items: center}
+.zugang .aktionen {color: var(--foreground)}
+footer.startkopf {border-top: 1px solid var(--border); border-bottom: 0}
+@media (max-width: 60rem) {
+  .buehne { margin-left: 0 }
+  .botschaft .aktionen {flex-direction: column; align-items: start}
+  .rundgang, .zugang {gap: 2rem}
+  .aktionen {gap: .5rem 1.25rem}
+  .auftakt {padding-block: 4rem}
+}
+@media (max-width: 49rem) {
+  .auftakt {display: flex; flex-direction: column; padding-block: 1.5rem 3rem; text-align: center}
+  .buehne {width: min(100%, 24rem); margin: 0 auto 1.25rem}
+  .botschaft .rubrik {display: none}
+  .botschaft h1 {margin-top: 0; font-size: clamp(2rem, 10.4vw, 3.75rem)}
+  .vorspann {margin: 1rem auto 0}
+  .botschaft .aktionen {align-items: center; flex-direction: row; justify-content: center; margin-top: 1.5rem}
+  .rundgang, .zugang {grid-template-columns: 1fr}
+  .rundgang {margin-top: 1.75rem}
+  .rundgang [role=group] {display: grid; grid-template-columns: repeat(2, 1fr); gap: .5rem}
+  .rundgang button {padding: .625rem; gap: .5rem; font-size: .9375rem; border: 1px solid var(--border); border-radius: var(--radius-md)}
+  .rundgang button[aria-pressed=true] {border-color: currentColor}
+  .rundgang button svg:last-child {display: none}
+  .rundgang button span {overflow-wrap: anywhere; hyphens: auto}
+  .startkopf nav {gap: .875rem}
+  .marke {font-size: 1.125rem; gap: .5rem}
+  .marke img {width: 28px}
+  .startkopf {min-height: 4.5rem}
+  .startkopf .anmelden {padding-inline: .75rem}
+}
+@media (max-width: 39.99rem) {
+  .startkopf .hidden, .anmelden svg {display: none}
+  .botschaft .aktionen, .aktionen {flex-direction: column; align-items: stretch}
+  .aktionen a {justify-content: center}
+  .freigabe-info {margin-top: .375rem}
+  .einstieg h2 {font-size: clamp(1.75rem, 7.7vw, 2.7rem)}
+  .rundgang button {flex-direction: column; justify-content: center; text-align: center}
+  .rundgang button span {font-size: .875rem}
+}
+@media (max-width: 24rem) {
+  .marke span {max-width: 9.5em; font-size: 1rem}
+  .marke img {width: 24px}
+  .startkopf a:not(.marke) {font-size: .875rem; padding-inline: .5rem; white-space: nowrap}
+}
+@media (max-width: 24rem) and (max-height: 38rem) {
+  .auftakt {padding-top: .75rem}
+  .buehne {width: 85%; margin-bottom: .75rem}
+  .vorspann {font-size: 1rem}
+  .botschaft .aktionen {margin-top: 1rem}
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {animation: none !important; transition: none !important; scroll-behavior: auto !important}
+}

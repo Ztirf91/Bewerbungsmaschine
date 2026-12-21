@@ -1,3 +1,4 @@
+import { CalendarDays, Check, Columns3, List, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState, type DragEvent, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { ladePfade } from '../coach/daten'
@@ -20,8 +21,8 @@ const ANSICHT_SCHLUESSEL = 'tracker-ansicht'
 const SPEICHER_FEHLER =
   'Das konnte nicht gespeichert werden. Vermutlich war die Internetverbindung kurz weg oder die Anmeldung ist abgelaufen. Bitte noch einmal versuchen, sonst die Seite neu laden.'
 
-const feld = 'rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm focus:border-petrol focus:outline-none disabled:opacity-50'
-const leiserKnopf = 'rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-800 hover:bg-gray-50 disabled:opacity-50'
+const feld = 'min-h-11 max-w-full rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm focus:border-petrol focus:outline-none disabled:opacity-50'
+const leiserKnopf = 'inline-flex min-h-11 items-center justify-center rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-800 hover:bg-gray-50 disabled:opacity-50'
 
 const SPALTEN_FARBE: Record<BewerbungStatus, string> = {
   Entwurf: 'border-t-gray-400',
@@ -108,8 +109,15 @@ export function TrackerPage() {
     return anzahl
   }, [bewerbungen])
 
+  function filterZuruecksetzen() {
+    setFilter('Alle')
+    setPfadFilter('alle')
+    setSuche('')
+  }
+
   function ansichtSetzen(neu: Ansicht) {
     setAnsicht(neu)
+    if (neu === 'board') setGewaehlt(new Set())
     try {
       localStorage.setItem(ANSICHT_SCHLUESSEL, neu)
     } catch {
@@ -174,7 +182,7 @@ export function TrackerPage() {
     if (geloescht.length < ids.length) {
       setFehler(
         geloescht.length === 0
-          ? 'Die Datenbank hat nichts gelöscht. Vermutlich fehlt in Supabase das Recht, eigene Bewerbungen zu löschen (Policy für DELETE auf der Tabelle bewerbungen).'
+          ? 'Es wurde nichts gelöscht. Lade die Liste neu und prüfe, ob du die Einträge bearbeiten kannst.'
           : `${ids.length - geloescht.length} Bewerbungen ließen sich nicht löschen.`,
       )
     }
@@ -184,8 +192,14 @@ export function TrackerPage() {
   async function eingetragen() {
     setTraegtEin(false)
     const { bewerbungen: geladen, error } = await ladeBewerbungen()
-    if (!error) setBewerbungen(geladen)
-    setErfolg('Eingetragen. Die Bewerbung steht jetzt in der Liste.')
+    if (error) {
+      setFehler('Deine Bewerbung ist gespeichert. Lade die Seite neu, um sie in der Übersicht zu sehen.')
+      return
+    }
+    filterZuruecksetzen()
+    setBewerbungen(geladen)
+    setFehler(null)
+    setErfolg('Bewerbung gespeichert und zur Übersicht hinzugefügt.')
   }
 
   function wahlUmschalten(id: string) {
@@ -207,16 +221,18 @@ export function TrackerPage() {
     )
   }
 
+  const hatFilter = filter !== 'Alle' || pfadFilter !== 'alle' || !!suche
   const pfadName = (id: string | null | undefined) => pfade.find((pfad) => pfad.id === id)?.titel ?? null
   const gewaehlteSichtbar = sichtbar.filter((b) => gewaehlt.has(b.id)).map((b) => b.id)
 
   return (
-    <section className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <section className="min-w-0 space-y-6 wrap-anywhere">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-titel text-2xl font-bold text-petrol-dunkel">Meine Bewerbungen</h1>
-          <p className="mt-1 text-sm text-gray-600">Alles, was läuft, und was als Nächstes ansteht.</p>
+          <p className="mt-1 text-sm text-gray-600">{bewerbungen.length ? 'Plane deine nächsten Schritte und halte den Stand jeder Bewerbung fest.' : 'Hier sammelst du Entwürfe, verschickte Bewerbungen und Termine.'}</p>
         </div>
+        {bewerbungen.length > 0 && (
         <div className="flex flex-wrap gap-2">
           <Link to="/stellensuche" className={leiserKnopf}>
             Stellen suchen
@@ -232,10 +248,11 @@ export function TrackerPage() {
           >
             Von Hand eintragen
           </button>
-          <Link to="/neu" className="rounded-md bg-petrol px-4 py-1.5 text-sm font-medium text-white hover:bg-petrol-dunkel">
-            Neue Bewerbung
+          <Link to="/neu" className="inline-flex min-h-11 items-center gap-2 rounded-md bg-petrol px-4 py-2 text-sm font-medium text-white hover:bg-petrol-dunkel">
+            <Plus size={17} aria-hidden="true" /> Neue Bewerbung
           </Link>
         </div>
+        )}
       </div>
 
       {fehler && (
@@ -260,109 +277,81 @@ export function TrackerPage() {
       )}
 
       {bewerbungen.length === 0 ? (
-        !traegtEin && <LeererZustand />
+        !traegtEin && <LeererZustand onEintragen={() => setTraegtEin(true)} />
       ) : (
         <>
-          <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <Kachel name="Aktiv" wert={String(zahlen.aktiv)} zusatz="Entwurf, beworben oder im Gespräch" />
-            <Kachel name="Abgeschickt" wert={String(zahlen.abgeschickt)} zusatz={`von ${bewerbungen.length} angelegten`} />
-            <Kachel
-              name="Antworten"
-              wert={zahlen.abgeschickt === 0 ? '–' : `${zahlen.antworten} von ${zahlen.abgeschickt}`}
-              zusatz={
-                zahlen.abgeschickt < 5 ? 'Einladung, Absage oder Zusage' : `${Math.round((zahlen.antworten / zahlen.abgeschickt) * 100)} % haben reagiert`
-              }
-            />
-            <Kachel name="Gespräche" wert={String(zahlen.gespraeche)} zusatz={zahlen.zusagen > 0 ? `davon ${zahlen.zusagen} Zusage${zahlen.zusagen === 1 ? '' : 'n'}` : 'Einladungen bisher'} />
-          </dl>
-
           <JetztDran aufgaben={dran} speichertId={speichertId} onSchritt={schrittSetzen} />
 
+          <details className="border-y border-tinte/15 text-sm">
+            <summary className="py-3 font-medium text-petrol-dunkel">
+              Bilanz · {zahlen.aktiv} aktiv · {zahlen.abgeschickt} abgeschickt · {zahlen.antworten} mit Antwort
+            </summary>
+            <dl className="grid grid-cols-2 gap-4 pb-4 md:grid-cols-4">
+              <Kennzahl name="Aktiv" wert={zahlen.aktiv} zusatz="Entwurf, beworben oder im Gespräch" />
+              <Kennzahl name="Abgeschickt" wert={zahlen.abgeschickt} zusatz={`von ${bewerbungen.length} Einträgen`} />
+              <Kennzahl name="Antworten" wert={zahlen.antworten}
+                zusatz={zahlen.abgeschickt < 5 ? 'Einladung, Absage oder Zusage' : `${Math.round((zahlen.antworten / zahlen.abgeschickt) * 100)} % mit Rückmeldung`} />
+              <Kennzahl name="Gespräche" wert={zahlen.gespraeche}
+                zusatz={zahlen.zusagen > 0 ? `davon ${zahlen.zusagen} Zusage${zahlen.zusagen === 1 ? '' : 'n'}` : 'Einladungen bisher'} />
+            </dl>
+          </details>
+
           {/* ---------- Werkzeugleiste ---------- */}
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <label className="min-w-44 flex-1">
-                <span className="sr-only">Bewerbungen durchsuchen</span>
-                <input value={suche} onChange={(event) => setSuche(event.target.value)} placeholder="Suchen: Firma, Stelle, Ort" className={`${feld} w-full`} />
-              </label>
-              <label>
-                <span className="sr-only">Sortieren</span>
-                <select value={sortierung} onChange={(event) => setSortierung(event.target.value as Sortierung)} className={feld}>
-                  <option value="schritt">Nächster Schritt zuerst</option>
-                  <option value="neu">Neueste zuerst</option>
-                  <option value="firma">Firma A bis Z</option>
-                </select>
-              </label>
-              <div className="flex overflow-hidden rounded-lg border border-gray-300" role="group" aria-label="Ansicht">
-                {(
-                  [
-                    ['liste', 'Liste'],
-                    ['board', 'Tafel'],
-                  ] as const
-                ).map(([id, name]) => (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-semibold">Übersicht <span role="status" className="ml-1 text-sm font-medium text-gray-600">{sichtbar.length} von {bewerbungen.length}</span></h2>
+              <div className="flex rounded-lg border border-gray-300 bg-white p-0.5" role="group" aria-label="Ansicht">
+                {([['liste', 'Liste'], ['board', 'Tafel']] as const).map(([id, name]) => (
                   <button
                     key={id}
                     type="button"
                     onClick={() => ansichtSetzen(id)}
                     aria-pressed={ansicht === id}
-                    className={`px-3 py-1.5 text-sm font-medium ${ansicht === id ? 'bg-petrol text-white' : 'bg-white text-gray-700 hover:bg-gray-50'}`}
+                    className={`inline-flex min-h-10 items-center gap-2 rounded-md px-3 text-sm font-medium ${ansicht === id ? 'bg-petrol text-white' : 'text-gray-700 hover:bg-gray-50'}`}
                   >
+                    {id === 'liste' ? <List size={16} aria-hidden="true" /> : <Columns3 size={16} aria-hidden="true" />}
                     {name}
                   </button>
                 ))}
               </div>
             </div>
-
-            <div className="flex flex-wrap gap-1" role="group" aria-label="Nach Status filtern">
-              {(
-                [
-                  { wert: 'Alle', anzahl: bewerbungen.length },
-                  { wert: 'Aktiv', anzahl: zahlen.aktiv },
-                  ...STATUS_WERTE.map((status) => ({ wert: status, anzahl: anzahlJeStatus[status] ?? 0 })),
-                ] as { wert: StatusFilter; anzahl: number }[]
-              ).map(({ wert, anzahl }) => (
-                <button
-                  key={wert}
-                  type="button"
-                  onClick={() => setFilter(wert)}
-                  aria-pressed={filter === wert}
-                  className={[
-                    'rounded-full border px-3 py-1 text-sm',
-                    filter === wert ? 'border-petrol bg-petrol text-white' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-100',
-                    anzahl === 0 && filter !== wert ? 'opacity-50' : '',
-                  ].join(' ')}
-                >
-                  {wert} <span className="opacity-70">({anzahl})</span>
-                </button>
-              ))}
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="min-w-0 basis-full text-sm font-medium sm:min-w-48 sm:flex-1">
+                Bewerbungen durchsuchen
+                <input type="search" value={suche} onChange={(event) => setSuche(event.target.value)} placeholder="Firma, Stelle oder Ort" className={`${feld} mt-1 w-full`} />
+              </label>
+              <label className="min-w-0 flex-auto text-sm font-medium">
+                Status
+                <select value={filter} onChange={(event) => setFilter(event.target.value as StatusFilter)} className={`${feld} mt-1 block w-full`}>
+                  <option value="Alle">Alle ({bewerbungen.length})</option>
+                  <option value="Aktiv">Aktiv ({zahlen.aktiv})</option>
+                  {STATUS_WERTE.map(status => <option key={status} value={status}>{status} ({anzahlJeStatus[status] ?? 0})</option>)}
+                </select>
+              </label>
+              {pfade.length > 0 && (
+                <label className="min-w-0 flex-auto text-sm font-medium sm:max-w-60">
+                  Pfad
+                  <select value={pfadFilter} onChange={(event) => setPfadFilter(event.target.value)} className={`${feld} mt-1 block w-full`}>
+                    <option value="alle">Alle Pfade ({bewerbungen.length})</option>
+                    {pfade.map(pfad => <option key={pfad.id} value={pfad.id}>{pfad.titel} ({bewerbungen.filter(b => b.pfad_id === pfad.id).length})</option>)}
+                    <option value="ohne">Ohne Pfad ({bewerbungen.filter(b => !b.pfad_id).length})</option>
+                  </select>
+                </label>
+              )}
+              <label className="min-w-0 flex-auto text-sm font-medium">
+                Sortieren
+                <select value={sortierung} onChange={(event) => setSortierung(event.target.value as Sortierung)} className={`${feld} mt-1 block w-full`}>
+                  <option value="schritt">Nächster Schritt zuerst</option>
+                  <option value="neu">Neueste zuerst</option>
+                  <option value="firma">Firma A bis Z</option>
+                </select>
+              </label>
             </div>
-
-            {pfade.length > 0 && (
-              <div className="flex flex-wrap gap-1" role="group" aria-label="Nach Pfad filtern">
-                {[
-                  { wert: 'alle', name: 'Alle Pfade', anzahl: bewerbungen.length },
-                  ...pfade.map((pfad) => ({ wert: pfad.id, name: pfad.titel, anzahl: bewerbungen.filter((b) => b.pfad_id === pfad.id).length })),
-                  { wert: 'ohne', name: 'Ohne Pfad', anzahl: bewerbungen.filter((b) => !b.pfad_id).length },
-                ].map(({ wert, name, anzahl }) => (
-                  <button
-                    key={wert}
-                    type="button"
-                    onClick={() => setPfadFilter(wert)}
-                    aria-pressed={pfadFilter === wert}
-                    className={[
-                      'max-w-full truncate rounded-full border px-3 py-1 text-sm',
-                      pfadFilter === wert ? 'border-petrol-dunkel bg-petrol-hell text-petrol-dunkel' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-100',
-                    ].join(' ')}
-                  >
-                    {name} <span className="opacity-70">({anzahl})</span>
-                  </button>
-                ))}
-              </div>
-            )}
+            {hatFilter && <button type="button" className="min-h-10 text-sm font-medium text-petrol underline" onClick={filterZuruecksetzen}>Alle Filter zurücksetzen</button>}
           </div>
 
           {gewaehlteSichtbar.length > 0 && (
-            <div className="sticky top-2 z-10 flex flex-wrap items-center gap-3 rounded-lg border border-petrol bg-petrol-hell px-3 py-2 text-sm shadow md:top-16">
+            <div className="sticky top-20 z-10 flex flex-wrap items-center gap-3 rounded-lg border border-petrol bg-petrol-hell px-3 py-2 text-sm shadow md:top-16">
               <span className="font-medium">{gewaehlteSichtbar.length} ausgewählt</span>
               <button type="button" onClick={() => void loeschen(gewaehlteSichtbar)} disabled={loescht} className="rounded-md border border-red-300 bg-white px-3 py-1 font-medium text-red-800 hover:bg-red-50 disabled:opacity-50">
                 {loescht ? 'Wird gelöscht …' : 'Löschen'}
@@ -374,7 +363,7 @@ export function TrackerPage() {
           )}
 
           {sichtbar.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-gray-300 bg-white p-6 text-sm text-gray-600">Keine Bewerbung passt zu dieser Auswahl.</p>
+            <p className="border-l-2 border-orange py-2 pl-4 text-sm text-gray-700">Keine Bewerbung passt zur Auswahl. Ändere die Suche oder setze die Filter zurück.</p>
           ) : ansicht === 'board' ? (
             <Tafel bewerbungen={sichtbar} onStatus={statusAendern} speichertId={speichertId} pfadName={pfadName} />
           ) : (
@@ -387,10 +376,10 @@ export function TrackerPage() {
                     checked={gewaehlteSichtbar.length === sichtbar.length}
                     onChange={(event) => setGewaehlt(event.target.checked ? new Set(sichtbar.map((b) => b.id)) : new Set())}
                   />
-                  Alle {sichtbar.length} auswählen
+                  {sichtbar.length === 1 ? 'Bewerbung auswählen' : `Alle ${sichtbar.length} auswählen`}
                 </label>
               </div>
-              <ul className="space-y-3">
+              <ul className="divide-y divide-tinte/15 border-y border-tinte/15">
                 {sichtbar.map((b) => (
                   <Zeile
                     key={b.id}
@@ -414,40 +403,37 @@ export function TrackerPage() {
   )
 }
 
-function LeererZustand() {
+function LeererZustand({ onEintragen }: { onEintragen: () => void }) {
   return (
-    <div className="rounded-xl border border-dashed border-gray-300 bg-white p-8 text-center">
-      <p className="mb-2 font-medium">Noch keine Bewerbungen</p>
-      <p className="text-sm text-gray-600">
-        Hinterlege zuerst deinen{' '}
-        <Link to="/lebenslauf" className="text-petrol underline">
-          Lebenslauf
-        </Link>
-        . Danach findest du unter{' '}
-        <Link to="/stellensuche" className="text-petrol underline">
-          Stellensuche
-        </Link>{' '}
-        passende Anzeigen oder legst unter{' '}
-        <Link to="/neu" className="text-petrol underline">
-          Neue Bewerbung
-        </Link>{' '}
-        deinen ersten Entwurf an. Schon woanders beworben? Dann oben „Von Hand eintragen“.
+    <div className="border-t border-tinte/15 pt-6">
+      <h2 className="mb-2 text-xl font-semibold">Noch keine Bewerbung erfasst</h2>
+      <p className="max-w-prose leading-relaxed text-gray-700">
+        Hinterlege deinen <Link to="/lebenslauf" className="text-petrol underline">Lebenslauf</Link> und such dir eine Stelle aus.
+        Wenn du schon eine Anzeige hast, kannst du direkt einen Entwurf anlegen.
+      </p>
+      <div className="mt-5 flex flex-wrap gap-2">
+        <Link to="/stellensuche" className="inline-flex min-h-11 items-center rounded-md bg-petrol px-4 py-2 text-sm font-medium text-white hover:bg-petrol-dunkel">Stellen suchen</Link>
+        <Link to="/neu" className={leiserKnopf}>Neue Bewerbung</Link>
+      </div>
+      <p className="mt-4 text-sm text-gray-700">
+        Schon woanders beworben?{' '}
+        <button type="button" className="min-h-11 font-medium text-petrol underline" onClick={onEintragen}>Von Hand eintragen</button>
       </p>
     </div>
   )
 }
 
-function Kachel({ name, wert, zusatz }: { name: string; wert: string; zusatz: string }) {
+function Kennzahl({ name, wert, zusatz }: { name: string; wert: number; zusatz: string }) {
   return (
-    <div className="rounded-xl border border-petrol/10 bg-white px-4 py-3 shadow-sm">
-      <dt className="text-xs font-medium text-gray-500">{name}</dt>
-      <dd className="font-titel text-2xl font-bold text-petrol-dunkel">{wert}</dd>
-      <dd className="text-xs text-gray-600">{zusatz}</dd>
+    <div>
+      <dt className="text-sm text-gray-700">{name}</dt>
+      <dd className="text-2xl font-semibold text-petrol-dunkel">{wert}</dd>
+      <dd className="text-sm text-gray-600">{zusatz}</dd>
     </div>
   )
 }
 
-/** Was jetzt Aufmerksamkeit braucht. Höchstens sechs Einträge, der Rest steht in der Liste. */
+/** Was jetzt Aufmerksamkeit braucht. Die ersten drei Aufgaben sind sofort sichtbar. */
 function JetztDran({
   aufgaben: liste,
   speichertId,
@@ -457,18 +443,19 @@ function JetztDran({
   speichertId: string | null
   onSchritt: (id: string, schritt: string | null, am: string | null) => Promise<boolean>
 }) {
+  const [alle, setAlle] = useState(false)
   if (liste.length === 0) {
     return (
-      <p className="rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-900">
-        Gerade steht nichts an: keine Frist, kein Termin, kein überfälliger Schritt.
+      <p className="flex items-center gap-2 text-sm text-petrol-dunkel">
+        <Check size={18} aria-hidden="true" /> Aktuell steht keine Aufgabe an.
       </p>
     )
   }
   return (
-    <div className="rounded-xl border border-orange/40 bg-creme/60 p-4">
-      <h2 className="text-lg font-semibold">Jetzt dran</h2>
+    <div className="border-l-2 border-orange bg-creme/60 p-4">
+      <h2 className="flex items-center gap-2 text-lg font-semibold"><CalendarDays size={18} aria-hidden="true" /> Jetzt dran ({liste.length})</h2>
       <ul className="mt-2 divide-y divide-orange/20">
-        {liste.slice(0, 6).map(({ bewerbung, art, text }) => (
+        {(alle ? liste : liste.slice(0, 3)).map(({ bewerbung, art, text }) => (
           <li key={bewerbung.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2 text-sm">
             <div className="min-w-0">
               <Link to={`/bewerbung/${bewerbung.id}`} className="font-medium text-petrol-dunkel hover:underline">
@@ -477,9 +464,9 @@ function JetztDran({
               <span className="text-gray-600"> · {bewerbung.stelle}</span>
               <p className="text-gray-800">{text}</p>
             </div>
-            <div className="flex shrink-0 flex-wrap gap-2">
+            <div className="flex min-w-0 flex-wrap gap-2">
               {art === 'gespraech' || art === 'nachbereiten' ? (
-                <Link to="/gespraech" className={leiserKnopf}>
+                <Link to={`/gespraech?bewerbung=${bewerbung.id}`} className={leiserKnopf}>
                   {art === 'gespraech' ? 'Vorbereiten' : 'Nachbereiten'}
                 </Link>
               ) : art === 'schritt' ? (
@@ -514,7 +501,11 @@ function JetztDran({
           </li>
         ))}
       </ul>
-      {liste.length > 6 && <p className="mt-2 text-xs text-gray-600">Und {liste.length - 6} weitere. Sortier die Liste nach „Nächster Schritt zuerst“.</p>}
+      {liste.length > 3 && (
+        <button type="button" aria-expanded={alle} onClick={() => setAlle(!alle)} className="min-h-11 text-sm font-medium text-petrol underline">
+          {alle ? 'Weniger anzeigen' : `Alle ${liste.length} Aufgaben anzeigen`}
+        </button>
+      )}
     </div>
   )
 }
@@ -551,13 +542,13 @@ function Zeile({ bewerbung: b, pfade, gewaehlt, speichert, onWahl, onStatus, onP
   }
 
   return (
-    <li className={`rounded-xl border bg-white p-4 shadow-sm ${gewaehlt ? 'border-petrol' : 'border-gray-200'}`}>
+    <li className={`py-4 ${gewaehlt ? 'bg-petrol-hell/50' : 'hover:bg-white'}`}>
       <div className="flex items-start gap-3">
-        <input type="checkbox" checked={gewaehlt} onChange={onWahl} aria-label={`${b.firma} auswählen`} className="mt-1.5 size-4 shrink-0 accent-petrol" />
+        <input type="checkbox" checked={gewaehlt} onChange={onWahl} aria-label={`${b.firma} auswählen`} className="mt-1 size-5 shrink-0 accent-petrol" />
         <div className="min-w-0 flex-1 space-y-2">
           <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
             <div className="min-w-0">
-              <Link to={`/bewerbung/${b.id}`} className="text-base font-semibold text-petrol-dunkel hover:underline">
+              <Link to={`/bewerbung/${b.id}`} className="text-lg font-semibold text-petrol-dunkel hover:underline">
                 {b.firma}
               </Link>
               <p className="text-sm text-gray-800">{b.stelle}</p>
@@ -575,19 +566,17 @@ function Zeile({ bewerbung: b, pfade, gewaehlt, speichert, onWahl, onStatus, onP
               </span>
             )}
             {b.interview_termin && <span className="font-medium text-amber-900">Gespräch {formatiereDatumZeit(b.interview_termin)}</span>}
-            <span className="flex items-center gap-1">
-              Chancen <PassungsKennzeichen passung={b.passung} />
-            </span>
+            {b.passung && <span className="flex flex-wrap items-center gap-1">Passung <PassungsKennzeichen passung={b.passung} /></span>}
           </p>
 
           {bearbeitet ? (
             <form onSubmit={(event) => void speichereSchritt(event)} className="flex flex-wrap items-end gap-2 rounded-lg bg-gray-50 p-2">
-              <label className="min-w-40 flex-1 text-sm">
-                <span className="mb-1 block text-xs font-medium text-gray-600">Nächster Schritt</span>
+              <label className="min-w-0 basis-full text-sm sm:min-w-40 sm:flex-1">
+                <span className="mb-1 block text-sm font-medium text-gray-600">Nächster Schritt</span>
                 <input value={schritt} onChange={(event) => setSchritt(event.target.value)} placeholder="z. B. Nachfassen per Mail" className={`${feld} w-full`} autoFocus />
               </label>
               <label className="text-sm">
-                <span className="mb-1 block text-xs font-medium text-gray-600">Bis wann</span>
+                <span className="mb-1 block text-sm font-medium text-gray-600">Bis wann</span>
                 <input type="date" value={am} onChange={(event) => setAm(event.target.value)} className={feld} />
               </label>
               <button type="submit" disabled={speichert} className="rounded-md bg-petrol px-3 py-1.5 text-sm font-medium text-white hover:bg-petrol-dunkel disabled:opacity-50">
@@ -646,7 +635,7 @@ function Zeile({ bewerbung: b, pfade, gewaehlt, speichert, onWahl, onStatus, onP
               Öffnen
             </Link>
             {(b.status === 'Interview' || b.interview_termin) && (
-              <Link to="/gespraech" className="font-medium text-petrol underline">
+              <Link to={`/gespraech?bewerbung=${b.id}`} className="font-medium text-petrol underline">
                 Gespräch vorbereiten
               </Link>
             )}
@@ -655,8 +644,8 @@ function Zeile({ bewerbung: b, pfade, gewaehlt, speichert, onWahl, onStatus, onP
                 Anzeige ↗
               </a>
             )}
-            <button type="button" onClick={onLoeschen} className="ml-auto text-red-700 underline hover:text-red-900">
-              Löschen
+            <button type="button" onClick={onLoeschen} aria-label={`Bewerbung bei ${b.firma} löschen`} className="ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-md px-2 text-gray-700 hover:bg-red-50 hover:text-red-900">
+              <Trash2 size={16} aria-hidden="true" /> Löschen
             </button>
           </div>
         </div>
@@ -691,7 +680,7 @@ function Tafel({
   }
 
   return (
-    <div className="flex gap-3 overflow-x-auto pb-2">
+    <div role="region" aria-label="Bewerbungen nach Status" tabIndex={0} className="flex flex-col gap-3 pb-2 md:flex-row md:overflow-x-auto">
       {STATUS_WERTE.map((status) => {
         const karten = bewerbungen.filter((b) => b.status === status)
         return (
@@ -703,12 +692,12 @@ function Tafel({
             }}
             onDragLeave={() => setUeber((alt) => (alt === status ? null : alt))}
             onDrop={(event) => fallenLassen(event, status)}
-            className={`w-64 shrink-0 rounded-xl border border-t-4 bg-gray-50 p-2 ${SPALTEN_FARBE[status]} ${ueber === status ? 'border-petrol bg-petrol-hell/50' : 'border-gray-200'}`}
+            className={`w-full shrink-0 rounded-lg border border-t-2 bg-gray-50 p-2 md:w-64 ${SPALTEN_FARBE[status]} ${ueber === status ? 'border-petrol bg-petrol-hell/50' : 'border-gray-200'}`}
           >
             <h3 className="mb-2 flex items-baseline justify-between px-1 text-sm font-semibold">
               {status} <span className="font-normal text-gray-500">{karten.length}</span>
             </h3>
-            <ul className="min-h-16 space-y-2">
+            <ul className="space-y-2 md:min-h-16">
               {karten.map((b) => (
                 <li
                   key={b.id}
@@ -723,10 +712,12 @@ function Tafel({
                     {b.firma}
                   </Link>
                   <p className="text-gray-700">{b.stelle}</p>
-                  <p className="mt-1 text-xs text-gray-500">{standText(b)}</p>
-                  {pfadName(b.pfad_id) && <p className="mt-1 truncate text-xs text-petrol">{pfadName(b.pfad_id)}</p>}
+                  <p className="mt-1 text-sm text-gray-600">{standText(b)}</p>
+                  {b.interview_termin && <p className="mt-1 font-medium">Gespräch {formatiereDatumZeit(b.interview_termin)}</p>}
+                  {b.status === 'Entwurf' && b.bewerbungsfrist && <p className="mt-1">Frist {formatiereDatum(b.bewerbungsfrist)}</p>}
+                  {pfadName(b.pfad_id) && <p className="mt-1 truncate text-sm text-petrol">{pfadName(b.pfad_id)}</p>}
                   {(b.naechster_schritt || b.naechster_schritt_am) && (
-                    <p className={`mt-1 text-xs ${istUeberfaellig(b.naechster_schritt_am) ? 'font-medium text-red-700' : 'text-gray-700'}`}>
+                    <p className={`mt-1 text-sm ${istUeberfaellig(b.naechster_schritt_am) ? 'font-medium text-red-700' : 'text-gray-700'}`}>
                       {b.naechster_schritt ?? 'Nächster Schritt'}
                       {b.naechster_schritt_am && ` · ${formatiereDatum(b.naechster_schritt_am)}`}
                     </p>
@@ -736,7 +727,7 @@ function Tafel({
                   </div>
                 </li>
               ))}
-              {karten.length === 0 && <li className="rounded-lg border border-dashed border-gray-300 px-2 py-4 text-center text-xs text-gray-500">Hierher ziehen</li>}
+              {karten.length === 0 && <li className="px-1 text-sm text-gray-600">Keine Einträge</li>}
             </ul>
           </div>
         )

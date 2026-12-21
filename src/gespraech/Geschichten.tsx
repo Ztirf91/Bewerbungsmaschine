@@ -111,9 +111,8 @@ export function Geschichten({ geschichten, tabelleFehlt, onAenderung }: Props) {
       <div>
         <h3 className="font-semibold">Deine Beispielgeschichten</h3>
         <p className="mt-1 text-gray-700">
-          Fünf bis sieben Erlebnisse reichen für fast jedes Gespräch: einmal etwas gelöst, einmal einen Fehler gemacht
-          und daraus gelernt, einmal mit jemand Schwierigem klargekommen, einmal unter Druck geliefert. Sie müssen nicht
-          aus einem Bürojob kommen. Ausbildung, Nebenjob, Verein oder Familie zählen genauso.
+          Denk an eine Aufgabe, die du gelöst hast, oder einen Fehler, aus dem du gelernt hast.
+          Auch Erlebnisse aus Ausbildung, Familie und Verein zählen. Du kannst sie für jede Bewerbung nutzen.
         </p>
       </div>
 
@@ -163,9 +162,9 @@ export function Geschichten({ geschichten, tabelleFehlt, onAenderung }: Props) {
           </div>
         </div>
       ) : (
-        <div className="space-y-2 rounded-md border border-dashed border-gray-300 p-3">
+        <div className="space-y-3">
           <label className="block">
-            <span className="mb-1 block font-medium">Neue Geschichte: Erzähl einfach drauflos</span>
+            <span className="mb-1 block font-medium">Was ist passiert?</span>
             <textarea
               value={notiz}
               onChange={(event) => setNotiz(event.target.value)}
@@ -188,7 +187,7 @@ export function Geschichten({ geschichten, tabelleFehlt, onAenderung }: Props) {
               Selbst eintragen
             </button>
           </div>
-          <p className="text-xs text-gray-500">Die KI sortiert nur, was du erzählst. Sie erfindet nichts dazu und fragt nach, was fehlt.</p>
+          <p className="text-xs text-gray-500">Ab 40 Zeichen kann die KI deine Notiz ordnen. Prüfe den Vorschlag vor dem Speichern.</p>
         </div>
       )}
 
@@ -231,11 +230,12 @@ export function Geschichten({ geschichten, tabelleFehlt, onAenderung }: Props) {
                         fehlt: '',
                       })
                     }
-                    className="text-petrol underline"
+                    disabled={Boolean(bearbeitung) || ordnet}
+                    className="text-petrol underline disabled:opacity-50"
                   >
                     Bearbeiten
                   </button>
-                  <button type="button" onClick={() => void loeschen(geschichte)} className="text-red-700 underline">
+                  <button type="button" onClick={() => void loeschen(geschichte)} disabled={Boolean(bearbeitung) || ordnet} className="text-red-700 underline disabled:opacity-50">
                     Löschen
                   </button>
                 </div>

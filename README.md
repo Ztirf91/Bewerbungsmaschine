@@ -19,7 +19,7 @@ Web-App für die ganze Jobsuche: Berufsorientierung nach Tim Urbans „How to Pi
 
 - **Frontend:** React 19, TypeScript, Vite, Tailwind 4, React Router (`src/`)
 - **Daten und Login:** Supabase (Postgres mit Row Level Security, Magic Link, Storage für Unterschriften)
-- **KI:** fünf Supabase Edge Functions (`supabase/functions/`), die OpenAI aufrufen. Standardmodell `gpt-6-luna`, fürs Anschreiben `gpt-6.1-terra`. Der OpenAI-Schlüssel liegt nur als Function-Secret vor, nie im Browser.
+- **KI:** fünf Supabase Edge Functions (`supabase/functions/`), die OpenAI aufrufen. Eine sechste (`zugang`) verschickt die Freigabe-Mail und ruft keine KI auf. Standardmodell `gpt-6-luna`, fürs Anschreiben `gpt-6.1-terra`. Der OpenAI-Schlüssel liegt nur als Function-Secret vor, nie im Browser.
 - **Stellen:** Die Function `stellen` fragt die öffentliche Jobsuche der Bundesagentur für Arbeit ab (kein eigener Schlüssel).
 
 ```
@@ -33,7 +33,7 @@ src/
   auth/         Login und Zugangsprüfung
   lib/          Supabase-Zugriffe, KI-Aufrufe, Word/PDF, Datum
 supabase/
-  functions/    bewerbung, lebenslauf, coach, stellen, gespraech, _shared
+  functions/    bewerbung, lebenslauf, coach, stellen, gespraech, zugang, _shared
   migrations/   SQL-Skripte (siehe „Datenbank“)
 n8n/            Alte Verträge aus der n8n-Zeit. Die Prompts in den Edge Functions sind maßgeblich.
 ```
@@ -47,6 +47,8 @@ npm run dev
 ```
 
 `.env.local` braucht `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` und `VITE_KI_BASE_URL`. Niemals den Service-Role-Key ins Frontend.
+
+Bei Vercel dieselben drei Werte unter **Settings → Environment Variables** eintragen und neu deployen: Vite baut sie beim Build fest ein. Alles andere (`OPENAI_API_KEY`, `RESEND_API_KEY`, `FREIGABE_SECRET`, optional `APP_URL` und `FREIGABE_ABSENDER`) sind Secrets der Edge Functions bei Supabase und gehören nicht zu Vercel.
 
 Edge Functions deployen und Secrets setzen: siehe [supabase/functions/README.md](supabase/functions/README.md).
 
@@ -65,7 +67,7 @@ supabase db pull          # legt eine Migration mit dem aktuellen Stand an
 
 Danach die älteren Skripte prüfen: Was die gezogene Migration schon enthält, kann entfallen.
 
-`20261218_ziele_strategie.sql` ergänzt Etappen (Strategie) und den Profiltext je Ziel und hebt die Obergrenze der Pfade von drei auf sechs. `20261218_coach_gespraech.sql` legt die Tabelle für das offene Gespräch mit dem Coach und seinen Merkzettel an. `20261218_zugang_mail.sql` gehört zur Freigabe per Mail. `20261220_ki_nutzung.sql` speichert Tokens und geschätzte Kosten je KI-Aufruf. `20261220_profilfoto.sql` legt den privaten Speicher für das Profilfoto an.
+`20261218_ziele_strategie.sql` ergänzt Etappen (Strategie) und den Profiltext je Ziel und hebt die Obergrenze der Pfade von drei auf sechs. `20261218_coach_gespraech.sql` legt die Tabelle für das offene Gespräch mit dem Coach und seinen Merkzettel an. `20261218_zugang.sql` legt `app_admins` und `zugang` mit ihren Policies an, `20261218_zugang_mail.sql` ergänzt die Spalte für die Freigabe per Mail (in dieser Reihenfolge). `20261220_ki_nutzung.sql` speichert Tokens und geschätzte Kosten je KI-Aufruf. `20261220_profilfoto.sql` legt den privaten Speicher für das Profilfoto an.
 
 `20261218_pfade_stellen_gespraech.sql` bringt Pfade, die Zuordnung Bewerbung → Pfad, gespeicherte Suchorte, Probegespräch, Nachbereitung und Beispielgeschichten. Solange das Skript fehlt, laufen Tracker, Coach und Gesprächsplan wie bisher. Die neuen Teile zeigen dann einen Hinweis.
 
@@ -82,7 +84,16 @@ Danach die älteren Skripte prüfen: Was die gezogene Migration schon enthält, 
 
 Neue Konten legen E-Mail und ein eigenes Passwort fest und landen mit Status `angefragt` im Wartezimmer. Die Freigabe durch den Betreiber braucht es nur einmal. Danach meldet sich die Person mit diesem Passwort an, ohne neuen Link und ohne zweite Freigabe. Wer noch kein Passwort hat, kann weiter einen Login-Link anfordern oder über „Passwort vergessen“ eines setzen. Der Betreiber bestätigt auf einer Seite, die in keinem Menü steht (`/freigabe`). Die Edge Functions prüfen die Freigabe vor jedem KI-Aufruf.
 
-Die Mail geht an die Adressen in der Tabelle `app_admins` (siehe Kommentare in `supabase/migrations/20261218_zugang.sql`). Einrichtung der Mail: [supabase/functions/README.md](supabase/functions/README.md), Abschnitt „Freigabe per Mail“.
+Die Mail geht an die Adressen in der Tabelle `app_admins`. Wer dort steht, ist Betreiber: kommt ohne Freigabe in die App und ist vom Tageslimit ausgenommen. Die Adresse trägst du selbst im SQL-Editor ein, sie steht in keiner Datei im Repository.
+
+Einrichtung in dieser Reihenfolge, Einzelheiten in [supabase/functions/README.md](supabase/functions/README.md), Abschnitt „Freigabe per Mail“:
+
+1. `20261218_zugang.sql` und `20261218_zugang_mail.sql` ausführen, die eigene Adresse in `app_admins` eintragen.
+2. Secrets `RESEND_API_KEY` und `FREIGABE_SECRET` setzen. Optional `APP_URL` (Vorgabe: die Adresse auf Vercel) und `FREIGABE_ABSENDER`.
+3. `supabase functions deploy zugang`, dazu die fünf KI-Functions, damit sie die Freigabe prüfen.
+4. In Supabase „Confirm email“ eingeschaltet lassen.
+
+Die Sperre gilt für die App und für jeden KI-Aufruf. Die eigenen Zeilen in der Datenbank schützt weiter nur RLS: Ein gesperrtes Konto kommt mit seinem Login technisch noch an die eigenen Daten, aber an keine fremden und an keine KI.
 
 ## Bekannte Lücken
 
@@ -90,5 +101,5 @@ Die Mail geht an die Adressen in der Tabelle `app_admins` (siehe Kommentare in `
 - Gemerkte und ausgeblendete Treffer liegen nur im Browser, nicht in der Datenbank.
 - Die Einordnung der Treffer stützt sich auf Titel, Arbeitgeber und Ort, nicht auf den Anzeigentext.
 - Antworten im Probegespräch werden getippt, nicht gesprochen.
-- Kein Nutzungslimit für KI-Aufrufe je Person
+- Das Tageslimit für KI-Aufrufe (Secret `KI_TAGESLIMIT_USD`, Vorgabe 1 US-Dollar in 24 Stunden) rechnet mit geschätzten Kosten nach Listenpreis.
 - Keine automatischen Tests, keine CI

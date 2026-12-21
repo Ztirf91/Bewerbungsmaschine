@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Navigate } from 'react-router'
+import { Navigate, useNavigate } from 'react-router'
 import { useAuth } from '../auth/AuthContext'
-import { MaschinenBild } from '../maschine/MaschinenBild'
+import { Konto, Passwortfeld } from '../components/Konto'
 import {
   anmeldenMitPasswort,
   registrierenMitPasswort,
@@ -19,15 +19,12 @@ function linkIstAbgelaufen(): boolean {
   return hash.includes('otp_expired') || hash.includes('access_denied')
 }
 
-function feldKlasse() {
-  return 'w-full rounded-md border border-gray-300 px-3 py-2 focus:border-petrol focus:outline-none'
-}
-
 export function LoginPage() {
+  const navigate = useNavigate()
   const { session, laedt } = useAuth()
   // Von der Startseite führt „Zugang anfragen“ mit ?modus=registrieren direkt ins richtige Formular.
   const [modus, setModus] = useState<Modus>(() =>
-    new URLSearchParams(window.location.search).get('modus') === 'registrieren' ? 'registrieren' : 'anmelden',
+    linkIstAbgelaufen() ? 'link' : new URLSearchParams(window.location.search).get('modus') === 'registrieren' ? 'registrieren' : 'anmelden',
   )
   const [email, setEmail] = useState('')
   const [passwort, setPasswort] = useState('')
@@ -38,14 +35,17 @@ export function LoginPage() {
 
   useEffect(() => {
     if (!linkAlt) return
-    window.history.replaceState(null, '', window.location.pathname + window.location.search)
-  }, [linkAlt])
+    navigate({ hash: '', search: window.location.search }, { replace: true })
+  }, [linkAlt, navigate])
 
   if (!laedt && session) {
     return <Navigate to="/" replace />
   }
 
   function wechsle(neu: Modus) {
+    if (zustand === 'sendet') return
+    navigate(neu === 'registrieren' ? '/login?modus=registrieren' : '/login', { replace: true })
+    window.scrollTo(0, 0)
     setModus(neu)
     setZustand('eingabe')
     setMeldung(null)
@@ -55,6 +55,7 @@ export function LoginPage() {
 
   async function absenden(event: FormEvent) {
     event.preventDefault()
+    if (zustand === 'sendet') return
     setMeldung(null)
     const adresse = email.trim()
 
@@ -83,7 +84,7 @@ export function LoginPage() {
       } else if (error.status === 429) {
         setMeldung('Zu viele Versuche. Bitte warte ein paar Minuten und versuch es dann noch einmal.')
       } else {
-        setMeldung('E-Mail oder Passwort stimmt nicht. Passwort vergessen? Unten kannst du ein neues festlegen.')
+        setMeldung('E-Mail oder Passwort stimmt nicht. Passwort vergessen? Fordere unten einen Link zum Zurücksetzen an.')
       }
       return
     }
@@ -103,7 +104,7 @@ export function LoginPage() {
       // Erkennbar daran, dass das zurückgegebene Konto keine Anmeldewege hat.
       if (data.user && (data.user.identities ?? []).length === 0) {
         setZustand('fehler')
-        setMeldung('Zu dieser Adresse gibt es schon ein Konto. Melde dich damit an, oder leg unten ein neues Passwort fest.')
+        setMeldung('Zu dieser Adresse gibt es schon ein Konto. Melde dich damit an, oder fordere unten ein neues Passwort an.')
         return
       }
       // Ohne Sitzung muss die Adresse erst per Mail bestätigt werden.
@@ -144,134 +145,101 @@ export function LoginPage() {
           : 'Anmelden'
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-6 werkstatt px-4 py-8">
-      <div className="text-center">
-        <h1 className="font-titel text-3xl font-bold text-petrol-dunkel sm:text-4xl">Die Bewerbungsmaschine</h1>
-        <p className="mt-1 font-titel text-lg text-tinte/70 italic">Weniger verbiegen. Besser passen.</p>
-      </div>
-      <div className="w-full max-w-2xl">
-        <MaschinenBild />
-      </div>
-      <div className="w-full max-w-sm rounded-2xl border border-petrol/10 bg-white p-6 text-gray-900 shadow-lg shadow-petrol/5">
-        <h2 className="mb-1 text-xl font-semibold text-petrol">{titel}</h2>
-        <p className="mb-6 text-sm text-gray-600">
-          {modus === 'registrieren'
-            ? 'Lege E-Mail und Passwort fest. Nach der einmaligen Freigabe meldest du dich damit immer selbst an.'
-            : modus === 'vergessen'
-              ? 'Wir schicken dir einen Link. Darüber setzt du ein neues Passwort.'
-              : modus === 'link'
-                ? 'Für Konten, die noch kein Passwort haben. Nach dem Login kannst du eines festlegen.'
-                : 'Melde dich mit E-Mail und Passwort an. Die Freigabe braucht es nur einmal.'}
+    <Konto>
+      <h1 aria-live="polite">{titel}</h1>
+      <p className="mb-6">
+        {modus === 'registrieren'
+          ? 'Wähle ein Passwort mit mindestens 8 Zeichen. Nach der einmaligen Freigabe kannst du dich damit anmelden.'
+          : modus === 'vergessen'
+            ? 'Wir schicken dir einen Link. Darüber setzt du ein neues Passwort.'
+            : modus === 'link'
+              ? 'Wir schicken dir einen Link, mit dem du dich ohne Passwort anmelden kannst.'
+              : 'Melde dich mit deiner E-Mail-Adresse und deinem Passwort an.'}
+      </p>
+
+      {linkAlt && modus === 'link' && zustand === 'eingabe' && (
+        <p role="alert" className="mb-4 rounded-md bg-amber-50 p-3 text-sm text-amber-950">
+          Dieser Anmeldelink ist abgelaufen oder wurde schon benutzt. Fordere hier einen neuen an.
         </p>
+      )}
 
-        {linkAlt && modus === 'link' && zustand === 'eingabe' && (
-          <p role="alert" className="mb-4 rounded-md bg-amber-50 p-3 text-sm text-amber-950">
-            Dieser Anmeldelink ist abgelaufen oder wurde schon benutzt. Fordere hier einen neuen an.
-          </p>
+      {zustand === 'gesendet' ? (
+        <p role="status">
+          {modus === 'vergessen'
+            ? 'Mail verschickt. Öffne den Link und lege ein neues Passwort fest.'
+            : 'Link verschickt. Schau in dein Postfach und klicke auf den Link.'}
+        </p>
+      ) : zustand === 'bestaetigen' ? (
+        <p role="status">
+          Bestätige deine E-Mail-Adresse über den Link in deinem Postfach. Danach prüft der Betreiber deine Anfrage.
+        </p>
+      ) : (
+        <form key={modus} onSubmit={(e) => void absenden(e)} className="space-y-4">
+          <label className="block">
+            <span className="mb-1 block text-sm font-medium">E-Mail-Adresse</span>
+            <input
+              type="email"
+              required
+              name="email" autoComplete="username"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </label>
+
+          {(modus === 'anmelden' || modus === 'registrieren') && (
+            <Passwortfeld wert={passwort} setze={setPasswort} minimum={modus === 'registrieren' ? MINDESTLAENGE : undefined} />
+          )}
+          {modus === 'registrieren' && (
+            <Passwortfeld wert={wiederholung} setze={setWiederholung} minimum={MINDESTLAENGE} wiederholen />
+          )}
+
+          <button
+            type="submit"
+            disabled={zustand === 'sendet'}
+            className="hauptaktion"
+          >
+            {zustand === 'sendet'
+              ? 'Bitte warten …'
+              : modus === 'registrieren'
+                ? 'Zugang anfragen'
+                : modus === 'vergessen'
+                  ? 'Link schicken'
+                  : modus === 'link'
+                    ? 'Login-Link anfordern'
+                    : 'Anmelden'}
+          </button>
+
+          {zustand === 'fehler' && meldung && <p role="alert">{meldung}</p>}
+          {zustand === 'zu_viele' && (
+            <p role="alert">
+              Es wurden gerade zu viele Mails verschickt. Bitte versuche es in etwa einer Stunde noch einmal.
+            </p>
+          )}
+        </form>
+      )}
+
+      <div className="kontowechsel" hidden={zustand === 'sendet'}>
+        {modus !== 'anmelden' && (
+          <button type="button" onClick={() => wechsle('anmelden')}>
+            Zur Anmeldung mit Passwort
+          </button>
         )}
-
-        {zustand === 'gesendet' ? (
-          <p className="rounded-md bg-green-50 p-3 text-sm text-green-800">
-            {modus === 'vergessen'
-              ? 'Mail verschickt. Öffne den Link und lege ein neues Passwort fest.'
-              : 'Link verschickt. Schau in dein Postfach und klicke auf den Link.'}
-          </p>
-        ) : zustand === 'bestaetigen' ? (
-          <p className="rounded-md bg-green-50 p-3 text-sm text-green-800">
-            Konto angelegt. Bitte bestätige zuerst die Mail. Danach wartest du einmal auf die Freigabe.
-          </p>
-        ) : (
-          <form onSubmit={(e) => void absenden(e)} className="space-y-4">
-            <label className="block">
-              <span className="mb-1 block text-sm font-medium">E-Mail-Adresse</span>
-              <input
-                type="email"
-                required
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className={feldKlasse()}
-              />
-            </label>
-
-            {(modus === 'anmelden' || modus === 'registrieren') && (
-              <label className="block">
-                <span className="mb-1 block text-sm font-medium">Passwort</span>
-                <input
-                  type="password"
-                  required
-                  minLength={modus === 'registrieren' ? MINDESTLAENGE : undefined}
-                  autoComplete={modus === 'registrieren' ? 'new-password' : 'current-password'}
-                  value={passwort}
-                  onChange={(e) => setPasswort(e.target.value)}
-                  className={feldKlasse()}
-                />
-              </label>
-            )}
-
-            {modus === 'registrieren' && (
-              <label className="block">
-                <span className="mb-1 block text-sm font-medium">Passwort wiederholen</span>
-                <input
-                  type="password"
-                  required
-                  minLength={MINDESTLAENGE}
-                  autoComplete="new-password"
-                  value={wiederholung}
-                  onChange={(e) => setWiederholung(e.target.value)}
-                  className={feldKlasse()}
-                />
-              </label>
-            )}
-
-            <button
-              type="submit"
-              disabled={zustand === 'sendet'}
-              className="w-full rounded-md bg-petrol px-4 py-2 font-medium text-white hover:bg-petrol-dunkel disabled:opacity-50"
-            >
-              {zustand === 'sendet'
-                ? 'Bitte warten …'
-                : modus === 'registrieren'
-                  ? 'Zugang anfragen'
-                  : modus === 'vergessen'
-                    ? 'Link schicken'
-                    : modus === 'link'
-                      ? 'Login-Link anfordern'
-                      : 'Anmelden'}
-            </button>
-
-            {zustand === 'fehler' && meldung && <p className="text-sm text-red-700">{meldung}</p>}
-            {zustand === 'zu_viele' && (
-              <p className="text-sm text-red-700">
-                Es wurden gerade zu viele Mails verschickt. Bitte versuche es in etwa einer Stunde noch einmal.
-              </p>
-            )}
-          </form>
+        {modus !== 'registrieren' && (
+          <button type="button" onClick={() => wechsle('registrieren')}>
+            Zugang anfragen
+          </button>
         )}
-
-        <div className="mt-4 space-y-2 text-sm">
-          {modus !== 'anmelden' && (
-            <button type="button" onClick={() => wechsle('anmelden')} className="block text-petrol hover:underline">
-              Zur Anmeldung mit Passwort
-            </button>
-          )}
-          {modus !== 'registrieren' && (
-            <button type="button" onClick={() => wechsle('registrieren')} className="block text-petrol hover:underline">
-              Noch kein Zugang? Hier anfragen
-            </button>
-          )}
-          {modus !== 'vergessen' && (
-            <button type="button" onClick={() => wechsle('vergessen')} className="block text-petrol hover:underline">
-              Passwort vergessen oder noch keines gesetzt
-            </button>
-          )}
-          {modus !== 'link' && (
-            <button type="button" onClick={() => wechsle('link')} className="block text-tinte/70 hover:underline">
-              Stattdessen Link per E-Mail
-            </button>
-          )}
-        </div>
+        {modus !== 'vergessen' && (
+          <button type="button" onClick={() => wechsle('vergessen')}>
+            Passwort vergessen?
+          </button>
+        )}
+        {modus !== 'link' && (
+          <button type="button" onClick={() => wechsle('link')}>
+            Mit E-Mail-Link anmelden
+          </button>
+        )}
       </div>
-    </div>
+    </Konto>
   )
 }

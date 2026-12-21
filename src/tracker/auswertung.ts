@@ -15,10 +15,11 @@ const ENTWURF_ALT_TAGE = 5
 /** Ganze Tage von einem Datum bis heute. Positiv = liegt zurück, negativ = kommt noch. */
 export function tageSeit(datum: string | null): number | null {
   if (!datum) return null
-  const zeit = Date.parse(datum.length === 10 ? `${datum}T00:00:00` : datum)
-  if (Number.isNaN(zeit)) return null
-  const heute = Date.parse(`${heuteIso()}T00:00:00`)
-  return Math.floor((heute - zeit) / 86_400_000)
+  // Lokale Kalendertage vergleichen. Die Uhrzeit und die Sommerzeit dürfen das Datum nicht verschieben.
+  const zeit = new Date(datum.length === 10 ? `${datum}T00:00:00` : datum)
+  if (Number.isNaN(zeit.getTime())) return null
+  const tag = Date.UTC(zeit.getFullYear(), zeit.getMonth(), zeit.getDate())
+  return (Date.parse(heuteIso()) - tag) / 86_400_000
 }
 
 export interface Kennzahlen {

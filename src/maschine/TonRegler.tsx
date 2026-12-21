@@ -8,7 +8,7 @@ export function TonRegler({ an, onAendern }: Props) {
   return (
     <label className="inline-flex items-center gap-2 text-sm text-tinte/80">
       <span>Ton</span>
-      <span className={an ? 'text-tinte/45' : 'font-medium text-tinte'}>aus</span>
+      <span className={an ? 'text-tinte/75' : 'font-medium text-tinte'}>aus</span>
       <input
         type="range"
         min={0}
@@ -18,9 +18,9 @@ export function TonRegler({ an, onAendern }: Props) {
         aria-label="Ton"
         aria-valuetext={an ? 'an' : 'aus'}
         onChange={(event) => onAendern(event.target.value === '1')}
-        className="h-2 w-28 cursor-pointer accent-petrol"
+        className="h-11 w-28 cursor-pointer accent-orange"
       />
-      <span className={an ? 'font-medium text-tinte' : 'text-tinte/45'}>an</span>
+      <span className={an ? 'font-medium text-tinte' : 'text-tinte/75'}>an</span>
     </label>
   )
 }

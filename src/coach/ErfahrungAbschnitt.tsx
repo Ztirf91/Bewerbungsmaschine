@@ -24,20 +24,22 @@ export function ErfahrungAbschnitt({ eintraege, fehler }: { eintraege: Rueckmeld
   return (
     <section id="erfahrung" className="scroll-mt-24 space-y-4 rounded-lg border border-gray-200 bg-white p-4 sm:p-6">
       <div>
-        <h2 className="text-xl font-semibold">Erfahrung</h2>
+        <h2 className="text-xl font-semibold">Was du aus Bewerbungen lernst</h2>
         <p className="mt-1 text-sm text-gray-600">
-          Absage, Zusage, Termin, Notiz. Das ist die neue Information. Sie kommt aus den Bewerbungen und aus den
-          Gesprächen.
+          Nutze Rückmeldungen zu deinen Bewerbungen, um deine Ziele und deine Strategie zu überprüfen.
         </p>
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        {RUECKSPRUNG.map((sprung) => (
-          <a key={sprung.id} href={`#${sprung.id}`} className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm hover:bg-gray-50">
-            {sprung.name}
-          </a>
-        ))}
-      </div>
+      <details>
+        <summary className="cursor-pointer py-2 text-sm font-medium text-petrol">Was möchtest du anpassen?</summary>
+        <div className="flex flex-wrap gap-2">
+          {RUECKSPRUNG.map((sprung) => (
+            <a key={sprung.id} href={`#${sprung.id}`} className="inline-flex min-h-11 items-center rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm hover:bg-gray-50">
+              {sprung.name}
+            </a>
+          ))}
+        </div>
+      </details>
 
       {fehler && (
         <p className="text-sm text-red-800">
@@ -46,7 +48,7 @@ export function ErfahrungAbschnitt({ eintraege, fehler }: { eintraege: Rueckmeld
       )}
 
       {!fehler && liste.length === 0 && (
-        <div className="rounded-lg border border-dashed border-gray-300 p-4 text-sm text-gray-600">
+        <div className="border-l-2 border-orange bg-creme/40 p-4 text-sm text-gray-600">
           <p>Noch keine Rückmeldung. Die entsteht, sobald du dich bewirbst oder ein Gespräch hast.</p>
           <p className="mt-2">
             <Link to="/stellensuche" className="font-medium text-petrol underline">
@@ -82,7 +84,7 @@ export function ErfahrungAbschnitt({ eintraege, fehler }: { eintraege: Rueckmeld
                 {(eintrag.status === 'Interview' || eintrag.status === 'Beworben' || eintrag.interview_termin) && (
                   <>
                     {' · '}
-                    <Link to="/gespraech" className="font-medium text-petrol underline">
+                    <Link to={`/gespraech?bewerbung=${encodeURIComponent(eintrag.id)}`} className="font-medium text-petrol underline">
                       Gesprächsvorbereitung
                     </Link>
                   </>

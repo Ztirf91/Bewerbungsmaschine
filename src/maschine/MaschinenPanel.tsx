@@ -5,7 +5,7 @@ import { useMaschine } from './maschine'
 import { maschinenTonAn, maschinenTonSchalter, setzeMaschinenTon, starteMaschinenTon, stoppeMaschinenTon } from './maschinenTon'
 import { TonRegler } from './TonRegler'
 
-// Die große Maschine über jeder Seite. Ruhig leuchtend, solange nichts passiert; lebhaft, während die KI schreibt.
+// Die Maschine im Dialog „Maschine & Ton“. Ruhig leuchtend, solange nichts passiert; lebhaft, während die KI schreibt.
 // Das Bild ist Illustration. Auf der Grafik bedienbar ist einzig das Drehrad „Mehr Ich“ (Kreativität),
 // und das nur auf Seiten, die es anmelden – die gleiche Auswahl gibt es immer im Formular.
 // Der Tonregler sitzt darunter, nicht auf dem Bild.

@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { formatiereDatumZeit } from '../lib/datum'
 import type { CoachGespraech as Gespraech, ZielVorschlag } from '../types'
 import { STRECKE_NAME } from './beschriftung'
 import { Bahn } from './Sternkarte'
-import { MERKZETTEL_MAX } from './daten'
+import { MERKZETTEL_MAX, VERLAUF_MAX } from './daten'
 import { feld, knopf, knopfLeise } from './klassen'
 
 /** Einstiege und Themen. Ein Klick legt den Text ins Feld, abgeschickt wird er erst von der Person. */
@@ -32,6 +32,7 @@ interface Props {
   zielSpeichert: number | null
   onLeeren: () => void
   arbeitet: boolean
+  speichert: boolean
   gesperrt: boolean
   /** Hinweis, wenn die Tabelle für das Gespräch noch fehlt. Dann gilt es nur bis zum Neuladen. */
   hinweis: string | null
@@ -54,183 +55,193 @@ export function CoachGespraech({
   zielSpeichert,
   onLeeren,
   arbeitet,
+  speichert,
   gesperrt,
   hinweis,
   fehler,
   neuePunkte,
 }: Props) {
+  const [notizOffen, setNotizOffen] = useState(false)
   const [eingabe, setEingabe] = useState('')
   const verlaufKasten = useRef<HTMLDivElement>(null)
   const feldRef = useRef<HTMLTextAreaElement>(null)
+  const folgen = useRef(true)
+  const themenRef = useRef<HTMLDetailsElement>(null)
   const leer = gespraech.verlauf.length === 0
+  const letzte = gespraech.verlauf.at(-1)
+  const zuLang = eingabe.trim().length > 4000
 
-  // Bei jeder neuen Nachricht ans Ende des Verlaufs rollen. Nur der Kasten rollt, nicht die Seite.
+  // Bei langen Antworten den Anfang zeigen. Wer frühere Nachrichten liest, bleibt an der Lesestelle.
   useEffect(() => {
     const kasten = verlaufKasten.current
-    if (kasten) kasten.scrollTop = kasten.scrollHeight
-  }, [gespraech.verlauf.length, arbeitet, fehler])
+    if (!kasten || !folgen.current) return
+    const antwort = kasten.querySelector<HTMLElement>('[data-letzte]')
+    kasten.scrollTop = antwort && letzte?.rolle === 'coach' ? antwort.offsetTop : kasten.scrollHeight
+  }, [letzte?.am, letzte?.rolle])
 
   async function senden() {
     const text = eingabe.trim()
-    if (!text || arbeitet || gesperrt) return
+    if (!text || zuLang || arbeitet || gesperrt || notizOffen) return
+    folgen.current = true
     if (await onSenden(text)) setEingabe('')
-    feldRef.current?.focus()
   }
 
   function taste(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === 'Enter' && !event.shiftKey) {
-      event.preventDefault()
-      void senden()
-    }
+    if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.shiftKey) return
+    if (!event.ctrlKey && !event.metaKey && window.matchMedia('(pointer: coarse)').matches) return
+    event.preventDefault()
+    void senden()
   }
 
   function themaWaehlen(thema: string) {
-    setEingabe(thema)
+    setEingabe((alt) => alt.trim() ? `${alt}\n${thema}` : thema)
+    if (themenRef.current) themenRef.current.open = false
     feldRef.current?.focus()
   }
 
   return (
     <section id="gespraech" className="scroll-mt-24 space-y-3">
-      {hinweis && <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-950">{hinweis}</p>}
+      {hinweis && <p role="status" className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-950">{hinweis}</p>}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_19rem]">
-        <div className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-petrol-rand bg-white shadow-sm">
-          <div className="flex items-center gap-3 border-b border-petrol-rand bg-petrol-hell/60 px-4 py-3">
-            <CoachZeichen />
-            <div>
-              <h2 className="font-titel text-lg leading-tight font-semibold text-petrol-dunkel">Dein Coach</h2>
-              <p className="text-xs text-gray-600">Kennt dein Bild, deine Ziele und deine Rückmeldungen. Merkt sich, was ihr besprecht.</p>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(15rem,28%)] lg:gap-8">
+        <div className="min-w-0">
+          {leer ? (
+            <div className="space-y-2 pb-5">
+              <h2 className="font-titel text-2xl leading-tight text-petrol-dunkel">Was beschäftigt dich gerade?</h2>
+              <p className="max-w-prose leading-relaxed text-gray-700">
+                Erzähl mir, wo du beruflich stehst. Wir können gemeinsam herausfinden, was dir wichtig ist und welche Arbeit dazu passt.
+              </p>
             </div>
-          </div>
-
-          <div ref={verlaufKasten} className="max-h-[34rem] min-h-64 flex-1 space-y-4 overflow-y-auto px-4 py-4" aria-live="polite">
-            {leer && (
-              <Blase rolle="coach">
-                Hallo. Ich bin dein Coach für die Frage, wohin es beruflich gehen soll. Wir klären zusammen zwei Dinge: wer du
-                bist und was du willst, und was die Welt braucht. Dazu weiß ich einiges über Berufe und darüber, was KI an
-                ihnen ändert. Wo ich unsicher bin, sage ich es.{'\n\n'}Womit fangen wir an?
-              </Blase>
-            )}
+          ) : (
+            <h2 className="sr-only">Dein Gespräch</h2>
+          )}
+          <div
+            ref={verlaufKasten}
+            onScroll={({ currentTarget: box }) => {
+              folgen.current = box.scrollHeight - box.clientHeight - box.scrollTop < 64
+            }}
+            className="relative max-h-[min(34rem,50dvh)] space-y-6 overflow-y-auto pe-2 empty:hidden"
+            role="log"
+            aria-label="Gesprächsverlauf"
+            tabIndex={0}
+          >
             {gespraech.verlauf.map((nachricht, index) => (
-              <div key={`${nachricht.am}-${index}`} className="space-y-2">
-                <Blase rolle={nachricht.rolle}>{nachricht.text}</Blase>
+              <div key={`${nachricht.am}-${index}`} data-letzte={nachricht === letzte ? '' : undefined} className="space-y-2">
+                <Nachricht rolle={nachricht.rolle} text={nachricht.text} />
                 {nachricht.ziel && (
                   <ZielKarte
                     ziel={nachricht.ziel}
                     uebernommen={nachricht.ziel_uebernommen === true}
                     onUebernehmen={() => onZiel(index)}
                     speichert={zielSpeichert === index}
-                    gesperrt={arbeitet || gesperrt}
+                    gesperrt={arbeitet || gesperrt || notizOffen}
                   />
                 )}
               </div>
             ))}
             {neuePunkte > 0 && !arbeitet && (
-              <p className="mx-auto w-fit rounded-full bg-petrol-hell px-3 py-1 text-center text-xs text-petrol-dunkel">
+              <p className="rounded-md bg-petrol-hell px-3 py-2 text-sm text-petrol-dunkel">
                 {neuePunkte === 1 ? 'Ein neuer Punkt liegt' : `${neuePunkte} neue Punkte liegen`} im Bild von dir.{' '}
-                <a href="#du" className="font-medium underline">
-                  Ansehen und bestätigen
-                </a>
-              </p>
-            )}
-            {arbeitet && (
-              <div className="flex items-end gap-2" role="status">
-                <CoachZeichen klein />
-                <div className="flex gap-1 rounded-2xl rounded-bl-sm bg-papier/70 px-4 py-3">
-                  <span className="sr-only">Der Coach denkt nach</span>
-                  {[0, 1, 2].map((punkt) => (
-                    <span
-                      key={punkt}
-                      className="size-2 rounded-full bg-petrol-mittel motion-safe:animate-bounce"
-                      style={{ animationDelay: `${punkt * 150}ms` }}
-                    />
-                  ))}
-                </div>
-              </div>
-            )}
-            {fehler && !arbeitet && (
-              <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900">
-                Deine Nachricht kam nicht an. {fehler} Sie steht noch unten im Feld.
+                <a href="#du" className="font-medium underline">Ansehen und bestätigen</a>
               </p>
             )}
           </div>
 
-          <div className="space-y-2 border-t border-gray-200 bg-gray-50/60 px-4 py-3">
-            {leer ? (
-              <Themen themen={THEMEN} onWahl={themaWaehlen} gesperrt={arbeitet} />
-            ) : (
-              <details className="text-sm">
-                <summary className="cursor-pointer text-gray-600">Themenvorschläge</summary>
-                <div className="mt-2">
-                  <Themen themen={THEMEN.slice(1)} onWahl={themaWaehlen} gesperrt={arbeitet} />
-                </div>
-              </details>
-            )}
-            <div className="flex items-end gap-2">
-              <label htmlFor="coach-eingabe" className="sr-only">
-                Deine Nachricht an den Coach
-              </label>
-              <textarea
-                ref={feldRef}
-                id="coach-eingabe"
-                value={eingabe}
-                onChange={(event) => setEingabe(event.target.value)}
-                onKeyDown={taste}
-                rows={eingabe.length > 160 || eingabe.includes('\n') ? 5 : 2}
-                className={`${feld} resize-none`}
-                disabled={arbeitet}
-                placeholder="Schreib, was dich beschäftigt …"
-              />
-              <button type="button" onClick={() => void senden()} disabled={arbeitet || gesperrt || !eingabe.trim()} className={`${knopf} shrink-0`}>
-                Senden
+          {(arbeitet || speichert || notizOffen) && (
+            <p role="status" className="mt-4 text-sm text-petrol">
+              {notizOffen ? 'Speichere oder verwirf zuerst deine Änderungen am Merkzettel.' :
+                speichert || (arbeitet && letzte?.rolle === 'coach') ? 'Änderungen werden gespeichert …' : 'Der Coach arbeitet an deiner Antwort …'}
+            </p>
+          )}
+          {fehler && !arbeitet && (
+            <p role="alert" className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900">
+              {fehler} Deine Nachricht bleibt im Feld. Du kannst sie erneut senden.
+            </p>
+          )}
+
+          <div className={`space-y-2 ${leer ? '' : 'mt-5 border-t border-tinte/15 pt-5'}`}>
+            <label htmlFor="coach-eingabe" className="block text-sm font-medium">
+              Deine Nachricht an den KI-Coach
+            </label>
+            <textarea
+              ref={feldRef}
+              id="coach-eingabe"
+              value={eingabe}
+              onChange={(event) => setEingabe(event.target.value)}
+              onKeyDown={taste}
+              rows={3}
+              aria-describedby="coach-hilfe"
+              aria-invalid={zuLang}
+              className={`${feld} block max-h-[40dvh] min-h-24 resize-y [field-sizing:content]`}
+              readOnly={arbeitet}
+              placeholder="Ich möchte mich beruflich verändern, weil …"
+            />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p id="coach-hilfe" className="text-sm text-gray-600">
+                {zuLang ? (
+                  <span role="alert" className="text-red-800">Bitte um {eingabe.trim().length - 4000} Zeichen kürzen.</span>
+                ) : eingabe.length >= 3500 ? (
+                  `${eingabe.trim().length} von 4.000 Zeichen`
+                ) : (
+                  <span className="pointer-coarse:hidden">Enter sendet · Umschalt + Enter für eine neue Zeile</span>
+                )}
+              </p>
+              <button type="button" onClick={() => void senden()} disabled={gesperrt || arbeitet || notizOffen || zuLang || !eingabe.trim()} className={`${knopf} ms-auto`}>
+                {arbeitet ? 'Bitte warten …' : fehler ? 'Erneut senden' : 'Senden'}
               </button>
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500">
-              <span>Enter schickt ab, Umschalt+Enter macht eine neue Zeile.</span>
-              {!leer && (
-                <button type="button" onClick={onLeeren} disabled={arbeitet || gesperrt} className="underline disabled:opacity-50">
+
+            <details ref={themenRef} className="text-sm">
+              <summary className="cursor-pointer py-3 font-medium text-petrol">{leer ? 'Ideen für den Einstieg' : 'Weitere Gesprächsideen'}</summary>
+              <p className="mb-2 text-gray-600">Wähle eine Frage, um sie deiner Nachricht hinzuzufügen.</p>
+              <Themen themen={THEMEN} onWahl={themaWaehlen} gesperrt={gesperrt || arbeitet} />
+            </details>
+            {!leer && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-tinte/15 py-2 text-sm text-gray-600">
+                <span>Verlauf · bis zu {VERLAUF_MAX} Nachrichten</span>
+                <button type="button" onClick={onLeeren} disabled={arbeitet || gesperrt || notizOffen} className="py-2 underline disabled:opacity-50">
                   Verlauf leeren
                 </button>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         </div>
 
-        <Merkzettel gespraech={gespraech} onSpeichern={onMerkzettel} gesperrt={arbeitet || gesperrt} />
+        <Merkzettel gespraech={gespraech} onOffen={setNotizOffen} onSpeichern={onMerkzettel} gesperrt={arbeitet || gesperrt} />
       </div>
     </section>
   )
 }
 
-function CoachZeichen({ klein = false }: { klein?: boolean }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={`flex shrink-0 items-center justify-center rounded-full bg-petrol font-titel font-bold text-white ${klein ? 'size-7 text-sm' : 'size-10 text-lg'}`}
-    >
-      C
-    </span>
-  )
-}
-
-function Blase({ rolle, children }: { rolle: 'du' | 'coach'; children: ReactNode }) {
+function Nachricht({ rolle, text }: { rolle: 'du' | 'coach'; text: string }) {
   if (rolle === 'du') {
     return (
-      <div className="flex justify-end">
-        <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-petrol px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap text-white">
-          <span className="sr-only">Du: </span>
-          {children}
-        </div>
+      <div className="ms-auto w-fit max-w-[min(90%,65ch)] rounded-lg bg-petrol-hell px-4 py-3 text-tinte">
+        <p className="mb-1 text-sm font-semibold text-petrol-dunkel">Du</p>
+        <p className="whitespace-pre-wrap">{text}</p>
       </div>
     )
   }
   return (
-    <div className="flex items-end gap-2">
-      <CoachZeichen klein />
-      <div className="max-w-[85%] rounded-2xl rounded-bl-sm bg-papier/70 px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap text-gray-900">
-        <span className="sr-only">Coach: </span>
-        {children}
-      </div>
+    <div className="max-w-prose space-y-2 leading-relaxed">
+      <p className="text-sm font-semibold text-petrol">Karrierecoach</p>
+      {text.trim().split(/\n\s*\n/).map((absatz, index) => {
+        const zeilen = absatz.split('\n')
+        if (zeilen.every((zeile) => /^\s*[-*•]\s+/.test(zeile))) {
+          return (
+            <ul key={index} className="list-disc space-y-1 ps-5 marker:text-petrol">
+              {zeilen.map((zeile, i) => <li key={i}>{zeile.replace(/^\s*[-*•]\s+/, '')}</li>)}
+            </ul>
+          )
+        }
+        return (
+          <p key={index} className="whitespace-pre-wrap">
+            {absatz.split(/(\*\*[^*\n]+\*\*)/).map((teil, i) => (
+              i % 2 ? <strong key={i}>{teil.slice(2, -2)}</strong> : teil
+            ))}
+          </p>
+        )
+      })}
     </div>
   )
 }
@@ -250,7 +261,7 @@ function ZielKarte({
   gesperrt: boolean
 }) {
   return (
-    <div className="ml-9 max-w-[85%] space-y-2 rounded-xl border border-orange/50 bg-creme/50 p-3 text-sm">
+    <div className="max-w-prose space-y-2 rounded-lg border border-orange/50 bg-creme/50 p-3 text-sm">
       <p className="text-xs font-medium text-orange-800">Vorschlag für ein Ziel</p>
       <p className="text-base font-semibold">{ziel.titel}</p>
       <Bahn strecke={ziel.strecke} etappen={ziel.etappen.map((text) => ({ text, erledigt: false }))} />
@@ -293,14 +304,14 @@ function ZielKarte({
 
 function Themen({ themen, onWahl, gesperrt }: { themen: string[]; onWahl: (thema: string) => void; gesperrt: boolean }) {
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="divide-y divide-tinte/15">
       {themen.map((thema) => (
         <button
           key={thema}
           type="button"
           onClick={() => onWahl(thema)}
           disabled={gesperrt}
-          className="rounded-full border border-petrol-rand bg-white px-3 py-1 text-left text-sm text-petrol-dunkel hover:bg-petrol-hell disabled:opacity-50"
+          className="block min-h-11 w-full px-2 py-2 text-left text-sm text-petrol-dunkel hover:bg-petrol-hell disabled:opacity-50"
         >
           {thema}
         </button>
@@ -310,18 +321,23 @@ function Themen({ themen, onWahl, gesperrt }: { themen: string[]; onWahl: (thema
 }
 
 /** Der Merkzettel zum Lesen, mit hervorgehobenen Überschriften. Bearbeiten öffnet ihn als Textfeld. */
-function Merkzettel({ gespraech, onSpeichern, gesperrt }: { gespraech: Gespraech; onSpeichern: (text: string) => void; gesperrt: boolean }) {
+function Merkzettel({ gespraech, onOffen, onSpeichern, gesperrt }: {
+  gespraech: Gespraech
+  onOffen: (offen: boolean) => void
+  onSpeichern: (text: string) => void
+  gesperrt: boolean
+}) {
   const [entwurf, setEntwurf] = useState<string | null>(null)
   const zeilen = gespraech.merkzettel.split('\n').map((zeile) => zeile.trim()).filter(Boolean)
 
   return (
-    <aside className="h-fit rounded-xl border border-gray-200 bg-white p-4 text-sm shadow-sm" aria-labelledby="merkzettel-titel">
+    <aside className="min-w-0 border-t border-tinte/15 pt-4 text-sm leading-relaxed lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6" aria-labelledby="merkzettel-titel">
       <div className="flex items-baseline justify-between gap-2">
-        <h3 id="merkzettel-titel" className="font-titel text-base font-semibold text-petrol-dunkel">
+        <h3 id="merkzettel-titel" className="font-titel text-xl font-medium text-petrol-dunkel">
           Merkzettel
         </h3>
         {entwurf === null && gespraech.merkzettel && (
-          <button type="button" onClick={() => setEntwurf(gespraech.merkzettel)} disabled={gesperrt} className="text-xs text-petrol underline disabled:opacity-50">
+          <button type="button" onClick={() => { onOffen(true); setEntwurf(gespraech.merkzettel) }} disabled={gesperrt} className="text-sm text-petrol underline disabled:opacity-50">
             Bearbeiten
           </button>
         )}
@@ -335,7 +351,8 @@ function Merkzettel({ gespraech, onSpeichern, gesperrt }: { gespraech: Gespraech
           <textarea
             id="coach-merkzettel"
             value={entwurf}
-            onChange={(event) => setEntwurf(event.target.value.slice(0, MERKZETTEL_MAX))}
+            maxLength={MERKZETTEL_MAX}
+            onChange={(event) => setEntwurf(event.target.value)}
             rows={14}
             className={`${feld} text-sm`}
           />
@@ -344,6 +361,7 @@ function Merkzettel({ gespraech, onSpeichern, gesperrt }: { gespraech: Gespraech
               type="button"
               onClick={() => {
                 onSpeichern(entwurf.trim())
+                onOffen(false)
                 setEntwurf(null)
               }}
               disabled={gesperrt}
@@ -351,16 +369,15 @@ function Merkzettel({ gespraech, onSpeichern, gesperrt }: { gespraech: Gespraech
             >
               Speichern
             </button>
-            <button type="button" onClick={() => setEntwurf(null)} className={knopfLeise}>
+            <button type="button" onClick={() => { onOffen(false); setEntwurf(null) }} className={knopfLeise}>
               Verwerfen
             </button>
           </div>
-          <p className="text-xs text-gray-500">Deine Fassung gilt. Der Coach schreibt von hier aus weiter.</p>
+          <p className="text-xs text-gray-500">{entwurf.length} von {MERKZETTEL_MAX} Zeichen. Der Coach schreibt von hier aus weiter.</p>
         </div>
       ) : zeilen.length === 0 ? (
         <p className="mt-2 text-gray-600">
-          Noch leer. Hier hält der Coach fest, was über dich klar wird, was ihr über die Arbeitswelt besprecht und was
-          offen ist. So weiß er es auch beim nächsten Mal.
+          Hier sammelt der Coach deine Erkenntnisse und offene Fragen. Du kannst seine Notizen später korrigieren.
         </p>
       ) : (
         <>
@@ -383,7 +400,7 @@ function Merkzettel({ gespraech, onSpeichern, gesperrt }: { gespraech: Gespraech
           </div>
           <p className="mt-3 border-t border-gray-100 pt-2 text-xs text-gray-500">
             {gespraech.aktualisiert_am && `Stand ${formatiereDatumZeit(gespraech.aktualisiert_am)}. `}
-            Fließt auch in die Richtungsvorschläge ein. Stimmt etwas nicht, änder es.
+            Der Coach nutzt diese Notizen für seine Vorschläge.
           </p>
         </>
       )}

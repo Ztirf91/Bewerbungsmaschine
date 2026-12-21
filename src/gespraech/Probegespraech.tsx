@@ -31,7 +31,7 @@ export function Probegespraech({ eintrag, geschichten, onGespeichert, onZuGeschi
   const werteAus = useKiAuswertung()
   const [uebung, setUebung] = useState<Uebung | null>(() => alsUebung(eintrag.uebung))
   const [nr, setNr] = useState(() => ersteOffene(alsUebung(eintrag.uebung)))
-  const [entwurf, setEntwurf] = useState<string | null>(null)
+  const [entwuerfe, setEntwuerfe] = useState<Record<string, string>>({})
   const [arbeit, setArbeit] = useState<null | 'fragen' | 'rueckmeldung'>(null)
   const [fehler, setFehler] = useState<string | null>(null)
 
@@ -63,7 +63,7 @@ export function Probegespraech({ eintrag, geschichten, onGespeichert, onZuGeschi
       return
     }
     setNr(0)
-    setEntwurf(null)
+    setEntwuerfe({})
     await sichern({ erstellt_am: new Date().toISOString(), fragen: ergebnis.daten, antworten: [] })
   }
 
@@ -72,11 +72,10 @@ export function Probegespraech({ eintrag, geschichten, onGespeichert, onZuGeschi
       <section className="space-y-3 rounded-lg border border-gray-200 bg-white p-4 text-sm">
         <h3 className="font-semibold">Probegespräch</h3>
         <p className="text-gray-700">
-          Sieben Fragen, die für genau diese Stelle wahrscheinlich kommen: aus der Anzeige, der Analyse und deinem
-          Lebenslauf. Darunter auch die unangenehme. Du antwortest schriftlich, so wie du es sagen würdest, und bekommst
-          zu jeder Antwort eine ehrliche Rückmeldung.
+          Übe sieben mögliche Fragen zu dieser Stelle. Schreib auf, was du im Gespräch sagen würdest.
+          Zu jeder Antwort bekommst du Hinweise und einen Formulierungsvorschlag.
         </p>
-        <p className="text-gray-600">Am meisten bringt es, die Antwort erst laut zu sprechen und dann aufzuschreiben.</p>
+        <p className="text-gray-600">Sprich deine erste Antwort laut aus.</p>
         {fehler && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-red-900">{fehler}</p>}
         <button type="button" onClick={() => void starten()} disabled={arbeit !== null} className={knopf}>
           {arbeit === 'fragen' ? 'Fragen werden vorbereitet …' : 'Probegespräch starten'}
@@ -87,7 +86,7 @@ export function Probegespraech({ eintrag, geschichten, onGespeichert, onZuGeschi
 
   const frage = uebung.fragen[Math.min(nr, uebung.fragen.length - 1)]!
   const gespeichert = uebung.antworten.find((antwort) => antwort.frage_id === frage.id) ?? null
-  const text = entwurf ?? gespeichert?.antwort ?? ''
+  const text = entwuerfe[frage.id] ?? gespeichert?.antwort ?? ''
   const beantwortet = uebung.fragen.filter((eintragFrage) =>
     uebung.antworten.some((antwort) => antwort.frage_id === eintragFrage.id && antwort.rueckmeldung),
   ).length
@@ -108,13 +107,11 @@ export function Probegespraech({ eintrag, geschichten, onGespeichert, onZuGeschi
       return
     }
     const neu: UebungAntwort = { frage_id: frage.id, antwort: antwortText, rueckmeldung: ergebnis.daten, am: new Date().toISOString() }
-    setEntwurf(null)
     await sichern({ ...uebung, antworten: [...uebung.antworten.filter((antwort) => antwort.frage_id !== frage.id), neu] })
   }
 
   function gehe(zu: number) {
     setNr(Math.max(0, Math.min(uebung!.fragen.length - 1, zu)))
-    setEntwurf(null)
     setFehler(null)
   }
 
@@ -138,7 +135,7 @@ export function Probegespraech({ eintrag, geschichten, onGespeichert, onZuGeschi
                 aria-current={index === nr ? 'step' : undefined}
                 aria-label={`Frage ${index + 1}${fertig ? ', geübt' : ''}`}
                 disabled={arbeit !== null}
-                className={`size-8 rounded-full border text-sm font-medium disabled:opacity-50 ${
+                className={`size-11 rounded-md border text-sm font-medium disabled:opacity-50 ${
                   index === nr
                     ? 'border-petrol bg-petrol text-white'
                     : fertig
@@ -146,7 +143,7 @@ export function Probegespraech({ eintrag, geschichten, onGespeichert, onZuGeschi
                       : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
                 }`}
               >
-                {index + 1}
+                {index + 1}{fertig && <span aria-hidden="true"> ✓</span>}
               </button>
             </li>
           )
@@ -157,19 +154,25 @@ export function Probegespraech({ eintrag, geschichten, onGespeichert, onZuGeschi
         <p className="text-xs font-medium text-petrol">
           Frage {nr + 1} · {ART_NAME[frage.art]}
         </p>
-        <p className="font-titel text-lg text-petrol-dunkel">„{frage.frage}“</p>
+        <p className="font-titel text-2xl leading-snug text-petrol-dunkel">„{frage.frage}“</p>
       </div>
 
       <label className="block">
         <span className="mb-1 block font-medium">Deine Antwort, so wie du sie sagen würdest</span>
         <textarea
           value={text}
-          onChange={(event) => setEntwurf(event.target.value)}
+          onChange={(event) => setEntwuerfe({ ...entwuerfe, [frage.id]: event.target.value })}
           rows={6}
+          aria-describedby="uebung-hilfe"
           className={feld}
           disabled={arbeit !== null}
           placeholder="Ein bis zwei Minuten Redezeit sind etwa 120 bis 250 Wörter."
         />
+        <span id="uebung-hilfe" className="mt-1 block text-sm text-gray-600">
+          {text.trim().length < 20 ? 'Für eine Rückmeldung brauchst du mindestens 20 Zeichen.' :
+            text.trim().length > 4000 ? 'Bitte kürze deine Antwort auf höchstens 4.000 Zeichen.' :
+              !rueckmeldung && 'Dein Entwurf bleibt beim Fragenwechsel erhalten. Mit der Rückmeldung wird er gespeichert.'}
+        </span>
       </label>
 
       {fehler && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-red-900">{fehler}</p>}
@@ -178,7 +181,7 @@ export function Probegespraech({ eintrag, geschichten, onGespeichert, onZuGeschi
         <button
           type="button"
           onClick={() => void rueckmeldungHolen()}
-          disabled={arbeit !== null || text.trim().length < 20 || Boolean(rueckmeldung)}
+          disabled={arbeit !== null || text.trim().length < 20 || text.trim().length > 4000 || Boolean(rueckmeldung)}
           className={knopf}
         >
           {arbeit === 'rueckmeldung' ? 'Wird gelesen …' : gespeichert?.rueckmeldung && !rueckmeldung ? 'Neue Fassung prüfen lassen' : 'Rückmeldung holen'}
@@ -276,7 +279,7 @@ function RueckmeldungAnzeige({
           </button>
         </p>
       )}
-      <p className="text-gray-600">Änder deine Antwort oben und lass sie noch einmal prüfen. Erst die zweite Fassung sitzt.</p>
+      <p className="text-gray-600">Du kannst deine Antwort oben überarbeiten und erneut prüfen lassen.</p>
     </div>
   )
 }

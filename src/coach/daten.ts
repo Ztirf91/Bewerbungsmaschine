@@ -30,10 +30,10 @@ export function tabelleFehlt(error: PostgrestError | null): boolean {
 }
 
 const TABELLEN_HINWEIS =
-  'Die Tabellen für den Karrierecoach sind noch nicht angelegt. Bitte die Datei supabase/migrations/20261115_coach.sql im Supabase-SQL-Editor ausführen und die Seite neu laden.'
+  'Der Karrierecoach ist noch nicht eingerichtet. Bitte wende dich an die Person, die deinen Zugang freigeschaltet hat.'
 
 export const DENKPARTNER_HINWEIS =
-  'Für die KI als Denkpartner fehlt noch ein Teil der Datenbank. Bitte die Datei supabase/migrations/20261215_coach_denkpartner.sql im Supabase-SQL-Editor ausführen und die Seite neu laden.'
+  'Dein Bild ist gerade nicht verfügbar. Du kannst deine Erfahrung weiterhin selbst eintragen.'
 
 /** true, wenn die Migration 20261215 fehlt: Tabelle coach_bild oder Spalte welt_karte gibt es nicht. */
 export function denkpartnerFehlt(error: PostgrestError | null): boolean {
@@ -344,7 +344,7 @@ export const VERLAUF_MAX = 40
 export const MERKZETTEL_MAX = 6000
 
 export const GESPRAECH_HINWEIS =
-  'Für das Gespräch mit dem Coach fehlt noch ein Teil der Datenbank. Bitte die Datei supabase/migrations/20261218_coach_gespraech.sql im Supabase-SQL-Editor ausführen und die Seite neu laden.'
+  'Das Gespräch lässt sich gerade nicht mit deinem Konto abgleichen. Neue Nachrichten und Notizen bleiben nur bis zum Verlassen der Seite erhalten.'
 
 export function leeresGespraech(): CoachGespraech {
   return { aktualisiert_am: null, verlauf: [], merkzettel: '' }

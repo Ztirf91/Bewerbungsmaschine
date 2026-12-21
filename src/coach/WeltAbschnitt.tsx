@@ -39,10 +39,9 @@ export function WeltAbschnitt({
   return (
     <section id="welt" className="scroll-mt-24 space-y-4 rounded-lg border border-gray-200 bg-white p-4 sm:p-6">
       <div>
-        <h2 className="text-xl font-semibold">Realität · Was die Welt braucht</h2>
+        <h2 className="text-xl font-semibold">Was sich in der Arbeitswelt verändert</h2>
         <p className="mt-1 text-sm text-gray-600">
-          Die Realität-Seite aus Wait But Why: wo Bedarf ist, was eine Arbeit verlangt, wie man hineinkommt, was sich
-          ändert. Eine sich ändernde Welt – was du lernst, fließt wieder hinein.
+          Wo gibt es Bedarf? Was verlangt die Arbeit und wie gelingt der Einstieg? Halte hier deine Beobachtungen fest.
         </p>
       </div>
 
@@ -52,7 +51,7 @@ export function WeltAbschnitt({
         <summary className="cursor-pointer font-medium">Allgemeine Notizen zur Arbeitswelt</summary>
         <div className="mt-4 space-y-4">
           <Eingabefeld
-            label="Was du schon weißt oder vermutest: wo Bedarf ist, was fehlt, was sich ändert"
+            label="Welche Veränderungen fallen dir auf?"
             hinweis="Fließt in die Vorschläge für Ziele ein."
           >
             <textarea

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import './dokumente.css'
+import { useEffect, useState } from 'react'
 import { findeFloskeln, zaehleWoerter } from '../../lib/anschreiben'
 import { briefDatum, briefFuss, type Brief } from '../../lib/brief'
 import type { AbsatzAuftrag, AnschreibenTeile, Kreativitaet, Passungsplan } from '../../types'
@@ -12,6 +13,7 @@ import { NeuSchreibenKasten } from './NeuSchreibenKasten'
 import { Randnotizen } from './Randnotizen'
 
 interface Props {
+  onOffen: (offen: boolean) => void
   /** Der gespeicherte Stand. Kommt eine neue Fassung von außen, baut die Seite den Editor per `key` neu auf. */
   gespeichert: AnschreibenTeile
   onSpeichern: (teile: AnschreibenTeile) => Promise<boolean>
@@ -27,11 +29,6 @@ interface Props {
   /** Zähler der Seite: ändert sich, wenn die Unterschrift hinterlegt oder entfernt wurde. */
   unterschriftStand?: number
 }
-
-/** Breite eines A4-Blatts in CSS-Pixeln (210 mm bei 96 dpi). */
-const BLATT_BREITE = 793.7
-/** Kleiner wird das Blatt nicht, sonst kann man auf dem Handy nicht mehr darin schreiben. Dann lässt es sich seitlich schieben. */
-const MASSSTAB_MIN = 0.62
 
 /** Im Editor ist der Haupttext eine Liste von Absätzen – so lässt sich jeder einzeln bearbeiten und markieren. */
 interface Entwurf {
@@ -72,7 +69,7 @@ function mitNummern(e: Entwurf): string {
 }
 
 export function AnschreibenEditor(props: Props) {
-  const { gespeichert, onSpeichern, onAbsaetzeUmschreiben, startKreativitaet, neuSchreibtGerade, onNeuSchreiben, onVorherigeWiederherstellen, plan, onZumPruefen, unterschriftStand } = props
+  const { onOffen, gespeichert, onSpeichern, onAbsaetzeUmschreiben, startKreativitaet, neuSchreibtGerade, onNeuSchreiben, onVorherigeWiederherstellen, plan, onZumPruefen, unterschriftStand } = props
   /** Absatz, auf dem Maus oder Tastatur stehen: Die Notizen dazu leuchten. Und umgekehrt. */
   const [absatzImBlick, setAbsatzImBlick] = useState<number | null>(null)
   const [notizImBlick, setNotizImBlick] = useState<number | null>(null)
@@ -88,18 +85,8 @@ export function AnschreibenEditor(props: Props) {
 
   // Rahmen des Blatts: Fußzeile aus dem Profil, hinterlegte Unterschrift, Maßstab und die Prüfung auf eine Seite.
   const { profil, unterschrift } = useBriefRahmen(unterschriftStand)
-  const [massstab, setMassstab] = useState(1)
+  const [vorschau, setVorschau] = useState(false)
   const [zuLang, setZuLang] = useState(false)
-  const rahmen = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    const aussen = rahmen.current
-    if (!aussen) return
-    const beobachter = new ResizeObserver(() => setMassstab(Math.max(MASSSTAB_MIN, Math.min(1, aussen.clientWidth / BLATT_BREITE))))
-    beobachter.observe(aussen)
-    return () => beobachter.disconnect()
-  }, [])
-
   const teile = zuTeilen(entwurf)
   /** Der Brief im aktuellen, auch ungespeicherten Stand: für Datum, Fußzeile und die Messung. */
   const brief: Brief = {
@@ -119,7 +106,11 @@ export function AnschreibenEditor(props: Props) {
   const floskeln = findeFloskeln(teile)
   const woerter = zaehleWoerter(teile.haupttext)
   const anzahlMarkiert = Object.keys(markiert).length
-  const gesperrt = neuSchreibtGerade || kiArbeitet
+  const gesperrt = neuSchreibtGerade || kiArbeitet || speichert
+  useEffect(() => {
+    onOffen(geaendert || gesperrt || anzahlMarkiert > 0)
+    return () => onOffen(false)
+  }, [onOffen, geaendert, gesperrt, anzahlMarkiert])
 
   // Während markierte Absätze überarbeitet werden, läuft die Maschine.
   useMaschinenArbeit('absaetze', kiArbeitet, 'Markierte Absätze werden überarbeitet …')
@@ -142,6 +133,7 @@ export function AnschreibenEditor(props: Props) {
   }
 
   async function markierteUmschreiben() {
+    if (gesperrt) return
     const auftraege: AbsatzAuftrag[] = Object.entries(markiert).map(([index, wunsch]) => ({
       nr: Number(index) + 1,
       text: entwurf.absaetze[Number(index)],
@@ -159,6 +151,7 @@ export function AnschreibenEditor(props: Props) {
     for (const { nr, text, leitsatz } of ergebnis) {
       const index = nr - 1
       if (index < 0 || index >= neueAbsaetze.length || !text?.trim()) continue
+      if (!(index in markiert)) continue
       if (sicherung[index] === undefined) {
         sicherung[index] = neueAbsaetze[index]
         sicherungLeit[index] = neueLeitsaetze[index] ?? ''
@@ -191,6 +184,7 @@ export function AnschreibenEditor(props: Props) {
 
   /** Änderungen von Hand zuerst speichern – die KI überarbeitet den gespeicherten Stand. */
   async function ganzNeuSchreiben(kreativitaet: Kreativitaet, wuensche: string) {
+    if (gesperrt) return
     // Vor dem ersten await, sonst blockiert der Browser den Ton (kein Klick mehr in der Aufrufkette).
     starteMaschinenTon()
     if (geaendert) {
@@ -205,19 +199,23 @@ export function AnschreibenEditor(props: Props) {
     onNeuSchreiben(kreativitaet, wuensche)
   }
 
+  const notizen = Boolean(plan?.zuordnung?.length || floskeln.length)
   return (
     <section id="anschreiben" className="space-y-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
           <h2 className="text-lg font-semibold">Anschreiben</h2>
           <p className="text-sm text-gray-600">
-            Das Blatt zeigt den Brief so, wie er im PDF steht. Schreib direkt hinein. Am Rand steht, was die Stelle verlangt und wo es im Brief vorkommt.
+            {vorschau ? 'Hier siehst du den aktuellen Entwurf im A4-Format, auch vor dem Speichern.' : 'Schreib direkt ins Blatt. Für einzelne Absätze kannst du Änderungsvorschläge anfordern.'}
           </p>
         </div>
         <span className={`text-sm ${woerter > 320 ? 'font-medium text-amber-800' : 'text-gray-500'}`}>
           {woerter} Wörter im Haupttext{zuLang ? '' : ' · passt auf eine Seite'}
         </span>
       </div>
+      <button type="button" className="min-h-11 rounded-md border border-petrol px-4 text-sm font-medium text-petrol hover:bg-petrol-hell" onClick={() => setVorschau(!vorschau)}>
+        {vorschau ? 'Zurück zum Schreiben' : 'A4-Vorschau öffnen'}
+      </button>
       {zuLang && (
         <p role="alert" className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-950">
           Der Text passt nicht mehr auf eine Seite. Kürz einen Absatz, sonst läuft er im PDF in die Fußzeile.
@@ -227,61 +225,56 @@ export function AnschreibenEditor(props: Props) {
 
       {/* Der Schreibtisch: links das Blatt, rechts die Randnotizen. */}
       <div className="schreibtisch">
-        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_17rem]">
+        <div className={notizen && !vorschau ? 'grid gap-6 xl:grid-cols-[minmax(0,1fr)_17rem]' : ''}>
           <div className="relative min-w-0">
-            {/* Das Blatt hat echte A4-Maße und wird auf die Spaltenbreite verkleinert. zoom statt transform: so stimmt auch die Höhe. */}
-            <div ref={rahmen} className="overflow-x-auto">
-              <div style={{ zoom: massstab }}>
-          <fieldset disabled={neuSchreibtGerade} className="blatt blatt-echt" lang="de" style={briefStil(brief.gestaltung)}>
-            <p className="blatt-datum">{brief.datum}</p>
-            <textarea aria-label="Betreff" rows={1} className="blatt-feld blatt-betreff" value={entwurf.betreff} onChange={(e) => feld('betreff', e.target.value)} />
-            <input aria-label="Anrede" className="blatt-feld blatt-zeile" value={entwurf.anrede} onChange={(e) => feld('anrede', e.target.value)} />
+            <fieldset hidden={vorschau} disabled={gesperrt} className="blatt brief-entwurf" lang="de" style={briefStil(brief.gestaltung)}>
+              <p className="blatt-datum">{brief.datum}</p>
+              <textarea aria-label="Betreff" rows={1} className="blatt-feld blatt-betreff" value={entwurf.betreff} onChange={(e) => feld('betreff', e.target.value)} />
+              <input aria-label="Anrede" className="blatt-feld blatt-zeile" value={entwurf.anrede} onChange={(e) => feld('anrede', e.target.value)} />
 
-            <div>
-              {entwurf.absaetze.map((absatz, index) => (
-                <AbsatzBlock
-                  key={index}
-                  nr={index + 1}
-                  leitsatz={entwurf.leitsaetze[index]}
-                  text={absatz}
-                  onText={(t) => absatzText(index, t)}
-                  markiert={index in markiert}
-                  onMarkieren={(an) => markieren(index, an)}
-                  wunsch={markiert[index] ?? ''}
-                  onWunsch={(w) => setMarkiert((alt) => ({ ...alt, [index]: w }))}
-                  arbeitet={kiArbeitet && index in markiert}
-                  vorher={vorher[index]}
-                  onRueckgaengig={() => rueckgaengig(index)}
-                  hervorgehoben={notizImBlick === index + 1}
-                  belegt={(gespeichert.abdeckung ?? []).filter((eintrag) => eintrag.absatz === index + 1).length}
-                  onZeigen={(an) => setAbsatzImBlick(an ? index + 1 : null)}
-                />
-              ))}
-            </div>
-
-            <textarea aria-label="Schlusssatz" rows={1} className="blatt-feld blatt-zeile" value={entwurf.schlusssatz} onChange={(e) => feld('schlusssatz', e.target.value)} />
-            <input aria-label="Grußformel" className="blatt-feld" value={entwurf.grussformel} onChange={(e) => feld('grussformel', e.target.value)} />
-            {unterschrift && (
-              <img src={unterschrift.url} alt="Deine Unterschrift" className="blatt-unterschrift" style={{ width: `${unterschrift.breiteCm}cm`, height: `${unterschrift.hoeheCm}cm` }} />
-            )}
-            <input
-              aria-label="Name unter dem Gruß"
-              className={`blatt-feld ${unterschrift ? 'blatt-name-mit-unterschrift' : 'blatt-name'}`}
-              value={entwurf.absender_name}
-              onChange={(e) => feld('absender_name', e.target.value)}
-            />
-            {/* Fußzeile wie im PDF. Sie kommt aus dem Lebenslauf-Profil und wird dort geändert. */}
-            <div className="brief-fuss" title="Kommt aus deinem Lebenslauf-Profil">
-              <p className="brief-fuss-name">{brief.fussName}</p>
-              <p>{brief.fussKontakt}</p>
-            </div>
-          </fieldset>
+              <div>
+                {entwurf.absaetze.map((absatz, index) => (
+                  <AbsatzBlock
+                    key={index}
+                    nr={index + 1}
+                    leitsatz={entwurf.leitsaetze[index]}
+                    text={absatz}
+                    onText={(t) => absatzText(index, t)}
+                    markiert={index in markiert}
+                    onMarkieren={(an) => markieren(index, an)}
+                    wunsch={markiert[index] ?? ''}
+                    onWunsch={(w) => setMarkiert((alt) => ({ ...alt, [index]: w }))}
+                    arbeitet={kiArbeitet && index in markiert}
+                    vorher={vorher[index]}
+                    onRueckgaengig={() => rueckgaengig(index)}
+                    hervorgehoben={notizImBlick === index + 1}
+                    belegt={(gespeichert.abdeckung ?? []).filter((eintrag) => eintrag.absatz === index + 1).length}
+                    onZeigen={(an) => setAbsatzImBlick(an ? index + 1 : null)}
+                  />
+                ))}
               </div>
-            </div>
-            <BriefMass brief={brief} unterschrift={unterschrift ?? null} onZuLang={setZuLang} />
+
+              <textarea aria-label="Schlusssatz" rows={1} className="blatt-feld blatt-zeile" value={entwurf.schlusssatz} onChange={(e) => feld('schlusssatz', e.target.value)} />
+              <input aria-label="Grußformel" className="blatt-feld" value={entwurf.grussformel} onChange={(e) => feld('grussformel', e.target.value)} />
+              {unterschrift && (
+                <img src={unterschrift.url} alt="Deine Unterschrift" className="blatt-unterschrift" style={{ width: `${unterschrift.breiteCm}cm`, height: `${unterschrift.hoeheCm}cm` }} />
+              )}
+              <input
+                aria-label="Name unter dem Gruß"
+                className={`blatt-feld ${unterschrift ? 'blatt-name-mit-unterschrift' : 'blatt-name'}`}
+                value={entwurf.absender_name}
+                onChange={(e) => feld('absender_name', e.target.value)}
+              />
+              {/* Fußzeile wie im PDF. Sie kommt aus dem Lebenslauf-Profil und wird dort geändert. */}
+              <div className="brief-fuss" title="Kommt aus deinem Lebenslauf-Profil">
+                <p className="brief-fuss-name">{brief.fussName}</p>
+                <p>{brief.fussKontakt}</p>
+              </div>
+            </fieldset>
+            <BriefMass sichtbar={vorschau} brief={brief} unterschrift={unterschrift ?? null} onZuLang={setZuLang} />
           </div>
 
-          <div className="space-y-5">
+          <div hidden={!notizen || vorschau} className="space-y-5">
             <Randnotizen
               plan={plan ?? null}
               teile={gespeichert}
@@ -304,8 +297,8 @@ export function AnschreibenEditor(props: Props) {
           ) : (
             <>
               <span className="text-sm">{anzahlMarkiert === 1 ? '1 Absatz' : `${anzahlMarkiert} Absätze`} markiert</span>
-              <button type="button" onClick={markierteUmschreiben} className="rounded-md bg-petrol px-4 py-2 text-sm font-medium text-white hover:bg-petrol-dunkel">
-                ✨ Jetzt überarbeiten
+              <button type="button" onClick={markierteUmschreiben} disabled={gesperrt} className="rounded-md bg-petrol px-4 py-2 text-sm font-medium text-white hover:bg-petrol-dunkel">
+                Auswahl überarbeiten
               </button>
               <button type="button" onClick={() => setMarkiert({})} className="text-sm underline">
                 Auswahl aufheben
@@ -331,6 +324,7 @@ export function AnschreibenEditor(props: Props) {
               type="button"
               disabled={gesperrt}
               onClick={() => {
+                if (!window.confirm('Deine ungespeicherten Änderungen am Anschreiben verwerfen?')) return
                 setEntwurf(zuEntwurf(gespeichert))
                 setVorher({})
                 setMarkiert({})
@@ -342,14 +336,16 @@ export function AnschreibenEditor(props: Props) {
           </>
         )}
         {!geaendert && onVorherigeWiederherstellen && (
-          <button type="button" onClick={onVorherigeWiederherstellen} className="text-sm underline">
+          <button type="button" disabled={gesperrt} onClick={onVorherigeWiederherstellen} className="text-sm underline">
             Vorherige Fassung wiederherstellen
           </button>
         )}
       </div>
 
       <div id="neu-schreiben">
-        <NeuSchreibenKasten startKreativitaet={startKreativitaet} laeuft={neuSchreibtGerade} onStart={ganzNeuSchreiben} />
+        <fieldset disabled={gesperrt}>
+          <NeuSchreibenKasten startKreativitaet={startKreativitaet} laeuft={neuSchreibtGerade} onStart={ganzNeuSchreiben} />
+        </fieldset>
       </div>
     </section>
   )

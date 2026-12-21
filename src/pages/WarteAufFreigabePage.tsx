@@ -1,3 +1,4 @@
+import { Konto } from '../components/Konto'
 import { useEffect, useState } from 'react'
 import { abmelden } from '../lib/supabase'
 import { meldeAnfrage } from '../lib/zugang'
@@ -23,22 +24,22 @@ export function WarteAufFreigabePage() {
   }, [zugangStatus])
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center werkstatt px-4 py-12">
-      <div className="w-full max-w-md space-y-4 rounded-2xl border border-petrol/10 bg-white p-6 shadow-lg shadow-petrol/5">
-        <h1 className="font-titel text-2xl font-bold text-petrol-dunkel">
-          {gesperrt ? 'Zugang gesperrt' : 'Warte auf Freigabe'}
+    <Konto>
+      <div className="space-y-4">
+        <h1>
+          {gesperrt ? 'Zugang gesperrt' : 'Freigabe steht aus'}
         </h1>
-        <p className="text-sm text-gray-700">
+        <p className="text-tinte/85">
           {gesperrt
             ? 'Dein Zugang wurde gesperrt. Bei Fragen schreib der Person, die dir die Bewerbungsmaschine gegeben hat.'
-            : 'Du bist angemeldet. Bevor du die App nutzen kannst, muss der Betreiber deinen Zugang freigeben – die KI-Aufrufe kosten Geld.'}
+            : 'Du bist angemeldet. Bevor du die App nutzen kannst, muss der Betreiber deinen Zugang freigeben.'}
         </p>
         {!gesperrt && gemeldet === true && (
-          <p className="text-sm text-gray-700">Der Betreiber hat eine Mail bekommen. Sobald er freigibt, kommst du rein.</p>
+          <p className="text-tinte/85">Der Betreiber wurde per E-Mail informiert. Du kannst den Stand hier erneut prüfen.</p>
         )}
         {!gesperrt && gemeldet === false && (
-          <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-950">
-            Die Mail an den Betreiber ging nicht raus. Sag ihm bitte direkt Bescheid, mit welcher Adresse du dich
+          <p role="alert" className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-950">
+            Wir konnten die Benachrichtigung nicht bestätigen. Sag ihm bitte direkt Bescheid, mit welcher Adresse du dich
             angemeldet hast.
           </p>
         )}
@@ -52,7 +53,7 @@ export function WarteAufFreigabePage() {
             type="button"
             onClick={() => void zugangNeuLaden()}
             disabled={zugangLaedt}
-            className="w-full rounded-md bg-petrol px-4 py-2 font-medium text-white hover:bg-petrol-dunkel disabled:opacity-50"
+            className="hauptaktion"
           >
             {zugangLaedt ? 'Wird geprüft …' : 'Erneut prüfen'}
           </button>
@@ -60,11 +61,11 @@ export function WarteAufFreigabePage() {
         <button
           type="button"
           onClick={() => void abmelden()}
-          className="w-full rounded-md border border-gray-300 px-4 py-2 text-sm hover:bg-gray-50"
+          className="w-full rounded-md border border-gray-300 px-4 py-2 hover:bg-white/10"
         >
           Abmelden
         </button>
       </div>
-    </div>
+    </Konto>
   )
 }

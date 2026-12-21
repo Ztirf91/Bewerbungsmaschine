@@ -109,8 +109,8 @@ export function PruefenSchritt({ bewerbung, hatAnschreiben, startKreativitaet, s
   return (
     <div className="space-y-6">
       {stufe && (
-        <section className={`rounded-xl border-2 p-5 ${stufe.farbe}`} aria-labelledby="urteil-titel">
-          <p className="text-sm font-medium opacity-80">Bin ich ein aussichtsreicher Kandidat?</p>
+        <section className={`rounded-md border-l-4 p-5 ${stufe.farbe}`} aria-labelledby="urteil-titel">
+          <p className="text-sm font-medium">Wie gut passt die Stelle?</p>
           <p id="urteil-titel" className="mt-1 flex items-center gap-2 font-titel text-2xl font-bold">
             <span className={`size-3.5 rounded-full ${stufe.punkt}`} aria-hidden="true" />
             {stufe.urteil}
@@ -132,13 +132,13 @@ export function PruefenSchritt({ bewerbung, hatAnschreiben, startKreativitaet, s
               .
             </p>
           )}
-          <p className="mt-2 text-xs opacity-70">Einschätzung der KI aus Anzeige und Lebenslauf. Keine Garantie, aber ein Anhaltspunkt.</p>
+          <p className="mt-2 text-sm">Einschätzung der KI aus Anzeige und Lebenslauf. Keine Garantie, aber ein Anhaltspunkt.</p>
         </section>
       )}
 
       {zuordnung.length > 0 && (
         <section className="rounded-xl border border-gray-200 bg-white p-5">
-          <h2 className="text-lg font-semibold">Was die Stelle verlangt und was du vorweisen kannst</h2>
+          <h2 className="text-lg font-semibold">Anforderungen und Belege</h2>
           <p className="mt-1 text-sm text-gray-600">
             Stimmt ein Beleg nicht oder fehlt einer, den du hast? Trag ihn nach. Der Brief nutzt deine Angabe wie deinen
             Lebenslauf.
@@ -186,7 +186,7 @@ export function PruefenSchritt({ bewerbung, hatAnschreiben, startKreativitaet, s
 
       {entscheidungen.length > 0 && (
         <section className="rounded-xl border border-gray-200 bg-white p-5">
-          <h2 className="text-lg font-semibold">Lücken: Wie soll der Brief damit umgehen?</h2>
+          <h2 className="text-lg font-semibold">Wie möchtest du mit Lücken umgehen?</h2>
           <p className="mt-1 text-sm text-gray-600">
             Die KI sieht nur deinen Lebenslauf. Hast du etwas doch gemacht, schreib es dazu, dann ist es keine Lücke mehr.
           </p>
@@ -194,17 +194,16 @@ export function PruefenSchritt({ bewerbung, hatAnschreiben, startKreativitaet, s
             {entscheidungen.map((eintrag, index) => (
               <li key={eintrag.luecke} className="rounded-lg border border-gray-200 p-3">
                 <p className="font-medium">{eintrag.luecke}</p>
-                <div className="mt-2 flex flex-wrap gap-1" role="radiogroup" aria-label={`Umgang mit: ${eintrag.luecke}`}>
+                <div className="mt-2 flex flex-wrap gap-1" role="group" aria-label={`Umgang mit: ${eintrag.luecke}`}>
                   {UMGANG.map((wahl) => (
                     <button
                       key={wahl.id}
                       type="button"
-                      role="radio"
-                      aria-checked={eintrag.umgang === wahl.id}
+                      aria-pressed={eintrag.umgang === wahl.id}
                       disabled={schreibt}
                       onClick={() => entscheide(index, { umgang: wahl.id })}
                       className={[
-                        'rounded-full border px-3 py-1 text-sm disabled:opacity-50',
+                        'min-h-11 rounded-md border px-3 py-2 text-sm disabled:opacity-50',
                         eintrag.umgang === wahl.id ? 'border-petrol bg-petrol text-white' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50',
                       ].join(' ')}
                     >
@@ -215,7 +214,7 @@ export function PruefenSchritt({ bewerbung, hatAnschreiben, startKreativitaet, s
                 <p className="mt-1 text-xs text-gray-600">{UMGANG.find((wahl) => wahl.id === eintrag.umgang)?.heisst}</p>
                 {eintrag.umgang !== 'weglassen' && (
                   <label className="mt-2 block">
-                    <span className="mb-1 block text-xs font-medium text-gray-600">Das kann ich dazu doch vorweisen (optional)</span>
+                    <span className="mb-1 block text-xs font-medium text-gray-600">Eigener Beleg (optional)</span>
                     <input
                       value={eintrag.beleg}
                       onChange={(event) => entscheide(index, { beleg: event.target.value })}
@@ -246,7 +245,7 @@ export function PruefenSchritt({ bewerbung, hatAnschreiben, startKreativitaet, s
       ) : null}
 
       <section className="rounded-xl border border-petrol-rand bg-petrol-hell/40 p-5">
-        <h2 className="text-lg font-semibold">{hatAnschreiben ? 'Anschreiben mit diesen Entscheidungen neu schreiben' : 'Anschreiben schreiben lassen'}</h2>
+        <h2 className="text-lg font-semibold">{hatAnschreiben ? 'Neue Fassung vorbereiten' : 'Dein Anschreiben'}</h2>
         {!plan && (
           <p className="mt-1 text-sm text-gray-700">
             Für diese Bewerbung gibt es keine Prüfung. Die KI schreibt direkt aus Anzeige und Lebenslauf.
@@ -273,7 +272,7 @@ export function PruefenSchritt({ bewerbung, hatAnschreiben, startKreativitaet, s
             disabled={schreibt}
             className="rounded-md bg-petrol px-5 py-2 font-medium text-white hover:bg-petrol-dunkel disabled:opacity-50"
           >
-            {schreibt ? 'Wird geschrieben …' : hatAnschreiben ? 'Neu schreiben' : 'Anschreiben schreiben'}
+            {schreibt ? 'Wird geschrieben …' : hatAnschreiben ? 'Neu schreiben' : 'Anschreiben erstellen'}
           </button>
           {hatAnschreiben && !schreibt && (
             <button type="button" onClick={onWeiter} className="text-sm font-medium text-petrol underline">
@@ -283,7 +282,7 @@ export function PruefenSchritt({ bewerbung, hatAnschreiben, startKreativitaet, s
         </div>
         <p className="mt-2 text-xs text-gray-600">
           {schreibt
-            ? <span className="text-schimmer font-medium">Die Maschine schreibt. Das dauert meist 30 bis 90 Sekunden, bitte lass diese Seite offen.</span>
+            ? <span className="text-schimmer font-medium">Dein Anschreiben wird erstellt. Bitte lass die Seite offen.</span>
             : hatAnschreiben
               ? 'Die jetzige Fassung wird ersetzt. Du kannst sie danach im Schritt „Schreiben“ wiederherstellen.'
               : 'Erst jetzt entsteht der Brief. Lohnt sich die Stelle nicht, kannst du die Bewerbung unten löschen.'}

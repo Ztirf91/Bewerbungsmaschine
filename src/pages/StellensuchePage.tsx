@@ -1,3 +1,4 @@
+import { ArrowUpRight, MapPin, Search, Star } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useAuth } from '../auth/AuthContext'
@@ -97,7 +98,7 @@ const meldungKlassen = {
   hinweis: 'bg-amber-50 text-amber-950',
 }
 
-const auswahl = 'rounded-lg border border-gray-300 bg-white px-2.5 py-2 text-sm focus:border-petrol focus:outline-none disabled:opacity-50'
+const auswahl = 'min-h-11 max-w-full rounded-lg border border-gray-300 bg-white px-2.5 py-2 text-sm focus:border-petrol focus:outline-none disabled:opacity-50'
 
 function arbeitText(arbeit: Arbeit): string {
   if (arbeit === 'suche' || arbeit === 'mehr') return 'Stellen werden gesucht …'
@@ -196,6 +197,7 @@ export function StellensuchePage() {
     setMeldung(null)
     if (auftrag.seite === 1) {
       setEinordnung({})
+      setSortierung(art => art === 'naehe' ? 'neu' : art)
       setFernZeigen(false)
       setOffen(null)
       setAnsicht('treffer')
@@ -430,7 +432,8 @@ export function StellensuchePage() {
     setStand(aufgehoben.stand)
     setEinordnung(bewertung)
     setFernZeigen(false)
-    if (Object.keys(bewertung).length > 0) setSortierung('naehe')
+    setSortierung(Object.keys(bewertung).length ? 'naehe' : 'neu')
+    setTage(aufgehoben.stand.auftrag.tage)
     if (wahlId === FREI) setFreieBegriffe(aufgehoben.stand.auftrag.begriffe)
     selbstGestartet.current.add(wahlId)
     return true
@@ -479,7 +482,8 @@ export function StellensuchePage() {
 
   function suchen() {
     if (begriffe.length === 0) {
-      setMeldung({ art: 'fehler', text: 'Für die Suche braucht es mindestens einen Suchbegriff.' })
+      setMeldung({ art: 'fehler', text: 'Gib eine Tätigkeit oder Berufsbezeichnung ein.' })
+      document.getElementById('such-begriffe')?.focus()
       return
     }
     void fuehreSucheAus({ begriffe, orte, umkreis, tage, wahl, seite: 1 })
@@ -583,27 +587,24 @@ export function StellensuchePage() {
 
   const baFehlt = aktuell?.quellen.ba === 'fehler'
   const keineQuelle = aktuell !== null && QUELLEN.every((quelle) => aktuell.quellen[quelle] !== 'ok')
+  const hatFilter = !!filterText || ohneTracker || nurHomeoffice || nurQuereinstieg
+  const letzteSuche = aktuell?.auftrag
+  const geaendert = letzteSuche && (
+    letzteSuche.tage !== tage || letzteSuche.umkreis !== umkreis ||
+    letzteSuche.begriffe.join('\n') !== begriffe.join('\n') || letzteSuche.orte.join('\n') !== orte.join('\n')
+  )
   const zeigtListe = ansicht === 'gemerkt' || aktuell !== null
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-7 wrap-anywhere">
       <div>
         <h1 className="font-titel text-2xl font-bold text-petrol-dunkel">Stellensuche</h1>
-        <p className="mt-1 text-sm text-gray-600">Stellen zu deinen Pfaden finden, vormerken und mit einem Klick zur Bewerbung machen.</p>
+        <p className="mt-1 text-sm text-gray-600">Vergleiche Stellen, merke dir Favoriten und übernimm eine Anzeige in deine Bewerbung.</p>
       </div>
 
       {/* ---------- Suchkarte ---------- */}
-      <section className="space-y-4 rounded-xl border border-petrol-rand bg-petrol-hell/30 p-4 sm:p-5" aria-label="Suche einstellen">
-        {pfade.length === 0 ? (
-          <p className="rounded-lg bg-white px-3 py-2 text-sm text-gray-700">
-            {imZielpool > 0
-              ? 'Du hast noch keinen Pfad festgelegt. Mit einem Pfad merkt sich die Suche deine Begriffe und ordnet Treffer danach ein. '
-              : 'Noch kein Pfad aus dem Karrierecoach. Du kannst trotzdem frei suchen. '}
-            <Link to="/coach#pfade" className="font-medium text-petrol underline">
-              Zum Karrierecoach
-            </Link>
-          </p>
-        ) : (
+      <section className="space-y-5 border-t border-tinte/15 pt-5" aria-label="Suche einstellen">
+        {pfade.length > 0 && (
           <div>
             <p className="mb-1 text-sm font-medium">Wofür suchst du?</p>
             <div className="flex flex-wrap gap-2" role="group" aria-label="Pfad wählen">
@@ -615,11 +616,11 @@ export function StellensuchePage() {
                     onClick={() => pfadWaehlen(eintrag.id)}
                     aria-pressed={wahl === eintrag.id}
                     disabled={beschaeftigt}
-                    className={`max-w-full rounded-full border px-3.5 py-1.5 text-sm font-medium disabled:opacity-50 ${
+                    className={`min-h-11 max-w-full rounded-md border px-3.5 py-1.5 text-sm font-medium disabled:opacity-50 ${
                       wahl === eintrag.id ? 'border-petrol bg-petrol text-white' : 'border-gray-300 bg-white text-gray-800 hover:border-petrol'
                     }`}
                   >
-                    {eintrag.haupt && <span aria-hidden="true">★ </span>}
+                    {eintrag.haupt && <Star size={15} className="mr-1 inline" aria-hidden="true" />}
                     {eintrag.name}
                   </button>
                 ),
@@ -633,15 +634,15 @@ export function StellensuchePage() {
           <div className="space-y-1.5">
             <MarkenEingabe
               id="such-begriffe"
-              beschriftung="Was?"
+              beschriftung="Tätigkeit oder Beruf"
               eintraege={begriffe}
               onAenderung={(neu) => void begriffeSetzen(neu)}
-              platzhalter="Berufsbezeichnung, z. B. Projektmanager"
+              platzhalter="z. B. Projektleitung"
               max={BEGRIFFE_MAX}
               gesperrt={beschaeftigt}
             />
-            <p className="text-xs text-gray-500">
-              Dieselbe Arbeit heißt oft verschieden. Zwei bis vier Begriffe finden mehr. Enter fügt hinzu.
+            <p className="text-sm text-gray-600">
+              Mit Enter trennst du mehrere Suchbegriffe.
               {pfad && begriffe.length < BEGRIFFE_MAX && (
                 <>
                   {' '}
@@ -655,14 +656,14 @@ export function StellensuchePage() {
           <div className="space-y-1.5">
             <MarkenEingabe
               id="such-orte"
-              beschriftung="Wo?"
+              beschriftung="Ort (optional)"
               eintraege={orte}
               onAenderung={(neu) => void rahmenSetzen(neu, umkreis)}
-              platzhalter="Ort, z. B. Jena, oder „remote“"
+              platzhalter="Deutschlandweit"
               max={ORTE_MAX}
               gesperrt={beschaeftigt}
             />
-            <p className="text-xs text-gray-500">Ohne Ort wird deutschlandweit gesucht. „remote“ zeigt bundesweit Stellen mit Homeoffice.</p>
+            <p className="text-sm text-gray-600">Gib eine Stadt oder „remote“ für Homeoffice ein.</p>
           </div>
         </div>
 
@@ -687,10 +688,17 @@ export function StellensuchePage() {
               ))}
             </select>
           </label>
-          <button type="button" onClick={suchen} disabled={beschaeftigt || begriffe.length === 0} className={`${knopf} ml-auto px-6 py-2.5 text-base`}>
+          <button type="button" onClick={suchen} disabled={beschaeftigt} className={`${knopf} ml-auto inline-flex min-h-11 w-full items-center justify-center gap-2 sm:w-auto`}>
+            <Search size={17} aria-hidden="true" />
             {arbeit === 'suche' ? 'Wird gesucht …' : 'Stellen suchen'}
           </button>
         </div>
+        {pfade.length === 0 && (
+          <p className="text-sm text-gray-600">
+            {imZielpool > 0 ? 'Mit einem Pfad kannst du deine Suchbegriffe speichern.' : 'Du suchst noch nach einer beruflichen Richtung?'}{' '}
+            <Link to="/coach#pfade" className="font-medium text-petrol underline">Zum Karrierecoach</Link>
+          </p>
+        )}
         {rahmenHinweis && <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-950">Orte werden noch nicht gespeichert. {PFADE_HINWEIS}</p>}
       </section>
 
@@ -702,7 +710,8 @@ export function StellensuchePage() {
 
       {/* ---------- Treffer ---------- */}
       <section className="space-y-3" aria-label="Treffer">
-        <div className="flex flex-wrap items-center gap-1 border-b border-gray-200" role="tablist">
+        <h2 className="sr-only">Stellen und Merkliste</h2>
+        <div className="flex flex-wrap items-center gap-1 border-b border-gray-200" role="group" aria-label="Ansicht der Stellen">
           {(
             [
               ['treffer', aktuell ? `Treffer (${aktuell.funde.length - ausgeblendet}${aktuell.mehr ? '+' : ''})` : 'Treffer'],
@@ -712,10 +721,9 @@ export function StellensuchePage() {
             <button
               key={id}
               type="button"
-              role="tab"
-              aria-selected={ansicht === id}
+              aria-pressed={ansicht === id}
               onClick={() => setAnsicht(id)}
-              className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${
+              className={`-mb-px min-h-11 border-b-2 px-3 py-2 text-base font-semibold ${
                 ansicht === id ? 'border-petrol text-petrol' : 'border-transparent text-gray-600 hover:text-gray-900'
               }`}
             >
@@ -732,20 +740,20 @@ export function StellensuchePage() {
           )}
         </div>
 
-        {arbeit === 'suche' && <Gerippe />}
+        {arbeit === 'suche' && <><p role="status" className="text-sm">Wir suchen nach passenden Stellen …</p><Gerippe /></>}
+        {arbeit !== 'suche' && ansicht === 'treffer' && geaendert && (
+          <p className="border-l-2 border-orange bg-creme/60 px-3 py-2 text-sm" role="status">
+            Die Liste zeigt noch die letzte Suche nach „{letzteSuche.begriffe.join('“, „')}“{letzteSuche.orte.length > 0 && ` in ${letzteSuche.orte.join(', ')}`}.
+            Wähle „Stellen suchen“, um deine Änderungen zu übernehmen.
+          </p>
+        )}
 
         {arbeit !== 'suche' && ansicht === 'treffer' && !aktuell && (
-          <div className="rounded-xl border border-dashed border-gray-300 bg-white p-8 text-center">
-            <p className="font-medium">{arbeit === 'begriffe'
-                ? 'Die KI überlegt passende Suchbegriffe für diesen Pfad …'
-                : begriffe.length === 0
-                  ? 'Trag oben ein, wonach du suchst.'
-                  : 'Bereit. Klick auf „Stellen suchen“.'}</p>
-            <p className="mt-1 text-sm text-gray-600">
-              Die App durchsucht gleichzeitig die Jobsuche der Bundesagentur für Arbeit, Arbeitnow und, wenn eingerichtet,
-              Adzuna und Jooble. Für StepStone, Indeed, LinkedIn und XING gibt es unten fertige Suchlinks.
-            </p>
-          </div>
+          <p role="status" className="max-w-prose py-2 text-sm leading-relaxed text-gray-700">
+            {arbeit === 'begriffe'
+              ? 'Die KI schlägt Suchbegriffe für diesen Pfad vor …'
+              : 'Hier erscheinen die Ergebnisse aus mehreren Stellenbörsen. Mit dem Stern merkst du dir eine Anzeige in diesem Browser.'}
+          </p>
         )}
 
         {arbeit !== 'suche' && ansicht === 'treffer' && aktuell && (baFehlt || keineQuelle) && (
@@ -754,7 +762,7 @@ export function StellensuchePage() {
               {keineQuelle ? 'Gerade antwortet keine der Quellen.' : 'Die Jobsuche der Bundesagentur antwortet gerade nicht.'}
             </p>
             <p className="mt-1">
-              Das liegt nicht an deiner Eingabe. {keineQuelle ? 'Such solange über die Links unten direkt auf den Portalen' : 'Die Treffer unten stammen aus der zweiten Quelle'}
+              Das liegt nicht an deiner Eingabe. {keineQuelle ? 'Such solange über die Links unten direkt auf den Portalen' : 'Die Treffer unten stammen aus anderen Quellen'}
               , oder versuch es in ein paar Minuten noch einmal.
             </p>
           </div>
@@ -763,13 +771,14 @@ export function StellensuchePage() {
         {arbeit !== 'suche' && zeigtListe && (
           <>
             {(ansicht === 'gemerkt' ? merkliste.gemerkt.length > 0 : (aktuell?.funde.length ?? 0) > 0) && (
-              <div className="flex flex-wrap items-center gap-2 text-sm">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
                 <label className="min-w-40 flex-1">
                   <span className="sr-only">In den Treffern filtern</span>
                   <input
                     value={filterText}
                     onChange={(event) => setFilterText(event.target.value)}
-                    placeholder="In den Treffern filtern: Titel, Firma, Ort"
+                    type="search"
+                    placeholder="Titel, Firma oder Ort"
                     className={`${auswahl} w-full`}
                   />
                 </label>
@@ -781,18 +790,18 @@ export function StellensuchePage() {
                     {Object.keys(einordnung).length > 0 && <option value="naehe">Nah am Pfad zuerst</option>}
                   </select>
                 </label>
-                <label className="flex items-center gap-1.5 text-gray-700">
+                <label className="flex min-h-11 items-center gap-2 text-gray-700">
                   <input type="checkbox" checked={nurHomeoffice} onChange={(event) => setNurHomeoffice(event.target.checked)} className="size-4 accent-petrol" />
                   Homeoffice möglich
                 </label>
-                <label className="flex items-center gap-1.5 text-gray-700">
+                <label className="flex min-h-11 items-center gap-2 text-gray-700">
                   <input type="checkbox" checked={nurQuereinstieg} onChange={(event) => setNurQuereinstieg(event.target.checked)} className="size-4 accent-petrol" />
                   Quereinstieg möglich
                 </label>
                 {imTracker.size > 0 && (
-                  <label className="flex items-center gap-1.5 text-gray-700">
+                  <label className="flex min-h-11 items-center gap-2 text-gray-700">
                     <input type="checkbox" checked={ohneTracker} onChange={(event) => setOhneTracker(event.target.checked)} className="size-4 accent-petrol" />
-                    Schon Beworbenes ausblenden
+                    Einträge im Tracker ausblenden
                   </label>
                 )}
                 {pfad && ansicht === 'treffer' && aktuell && (
@@ -802,7 +811,7 @@ export function StellensuchePage() {
                     disabled={beschaeftigt || aktuell.funde.length === 0}
                     className={knopfLeise}
                   >
-                    {arbeit === 'einordnen' ? 'Die besten werden ausgewählt …' : 'Beste neu auswählen'}
+                    {arbeit === 'einordnen' ? 'Wird eingeordnet …' : 'Erneut mit Pfad abgleichen'}
                   </button>
                 )}
               </div>
@@ -810,61 +819,56 @@ export function StellensuchePage() {
 
             {arbeit === 'einordnen' && ansicht === 'treffer' && (
               <p role="status" className="text-schimmer text-sm font-medium">
-                Die KI hält die Treffer gegen deinen Pfad und sucht die drei besten heraus …
+                Die KI vergleicht bis zu {EINORDNEN_MAX} Treffer mit deinem Pfad …
               </p>
             )}
 
             {bewertet && ansicht === 'treffer' && arbeit !== 'einordnen' && (
-              <div className={`rounded-xl border p-4 text-sm ${plaetze > 0 ? 'border-petrol-rand bg-petrol-hell/50' : 'border-amber-300 bg-amber-50 text-amber-950'}`}>
-                {plaetze > 0 ? (
-                  <p className="font-semibold">
-                    {plaetze === 1 ? 'Ein Treffer lohnt den Blick' : `Die ${plaetze} besten für diesen Pfad`} stehen oben, mit Platz und Grund.
-                  </p>
-                ) : (
-                  <>
-                    <p className="font-semibold">Von diesen Treffern passt keiner wirklich zu deinem Pfad.</p>
-                    <p className="mt-1">
-                      Das liegt meist an den Suchbegriffen oder am Ort. Versuch andere Bezeichnungen, einen größeren Umkreis
-                      oder „remote“ als Ort. Für Stellen, die nur auf StepStone, Indeed, LinkedIn oder XING stehen, gibt es
-                      unten die Suchlinks.
-                    </p>
-                  </>
-                )}
-                <p className="mt-1 text-xs opacity-80">
-                  Die KI kennt nur Titel, Arbeitgeber und Ort, nicht den Anzeigentext.
-                  {fernAnzahl > 0 && (
-                    <>
-                      {' '}
-                      {fernZeigen ? `${fernAnzahl} unpassende sind eingeblendet.` : `${fernAnzahl} unpassende sind ausgeblendet.`}{' '}
-                      <button type="button" onClick={() => setFernZeigen(!fernZeigen)} className="font-medium underline">
-                        {fernZeigen ? 'Wieder ausblenden' : 'Trotzdem zeigen'}
-                      </button>
-                    </>
-                  )}
+              <div className="space-y-1 border-l-2 border-petrol bg-petrol-hell/40 px-4 py-3 text-sm">
+                <p className="font-semibold">
+                  {plaetze === 0 ? 'Aktuell gibt es keine Empfehlung für diesen Pfad.' :
+                    plaetze === 1 ? 'Die KI empfiehlt eine Stelle für deinen Pfad.' : `Die KI empfiehlt ${plaetze} Stellen für deinen Pfad.`}
                 </p>
+                <p>Die erste Einschätzung basiert auf Titel, Beruf, Arbeitgeber und Ort. Prüfe die Anforderungen in der Anzeige.</p>
+                {fernAnzahl > 0 && (
+                  <p>
+                    {fernAnzahl} {fernAnzahl === 1 ? 'Stelle liegt' : 'Stellen liegen'} laut KI weiter von deinem Pfad entfernt.{' '}
+                    <button type="button" aria-pressed={fernZeigen} onClick={() => setFernZeigen(!fernZeigen)} className="font-medium text-petrol underline">
+                      {fernZeigen ? 'Wieder ausblenden' : 'Trotzdem zeigen'}
+                    </button>
+                  </p>
+                )}
+              </div>
+            )}
+
+            {hatFilter && (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span role="status">{sichtbar.length} {sichtbar.length === 1 ? 'Stelle' : 'Stellen'} nach Filterung</span>
+                <button type="button" className="min-h-10 font-medium text-petrol underline" onClick={() => {
+                  setFilterText('')
+                  setNurHomeoffice(false)
+                  setNurQuereinstieg(false)
+                  setOhneTracker(false)
+                }}>Alle Filter zurücksetzen</button>
               </div>
             )}
 
             {sichtbar.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-gray-300 bg-white p-6 text-sm text-gray-700">
-                {ansicht === 'gemerkt' ? (
-                  <p>Noch nichts gemerkt. Mit dem Stern an einem Treffer legst du ihn hier ab.</p>
-                ) : filterText || ohneTracker || nurHomeoffice || nurQuereinstieg || ausgeblendet > 0 ? (
-                  <p>Mit diesem Filter bleibt kein Treffer übrig.</p>
+              <div className="py-3 text-sm text-gray-700">
+                {ansicht === 'gemerkt' && merkliste.gemerkt.length === 0 ? (
+                  <p>Deine Merkliste ist leer. Mit dem Stern speicherst du eine Anzeige in diesem Browser.</p>
+                ) : hatFilter ? (
+                  <p>Keine Stelle passt zu den gewählten Filtern.</p>
                 ) : keineQuelle ? (
                   <p>Ohne Antwort der Quellen gibt es hier nichts zu zeigen.</p>
+                ) : ausgeblendet > 0 || fernAnzahl > 0 ? (
+                  <p>Alle Treffer sind ausgeblendet. Du kannst sie wieder anzeigen lassen.</p>
                 ) : (
-                  <>
-                    <p className="font-medium">Keine Treffer.</p>
-                    <p className="mt-1">
-                      Versuch einen allgemeineren Begriff, einen größeren Umkreis oder einen längeren Zeitraum. Bleibt es bei
-                      mehreren vernünftigen Begriffen leer, ist auch das eine Information über den Pfad.
-                    </p>
-                  </>
+                  <p>Keine Treffer. Versuche einen allgemeineren Begriff, einen größeren Umkreis oder einen längeren Zeitraum.</p>
                 )}
               </div>
             ) : (
-              <ul className="space-y-3">
+              <ul className="divide-y divide-tinte/15 border-y border-tinte/15">
                 {sichtbar.map((fund) => (
                   <FundKarte
                     key={fund.refnr}
@@ -911,14 +915,17 @@ export function StellensuchePage() {
 
       <PortalLinks begriffe={begriffe} orte={orte} umkreis={umkreis} />
 
-      <p className="text-xs text-gray-500">
-        Quellen der Trefferliste: Jobsuche der Bundesagentur für Arbeit, Arbeitnow und, wenn eingerichtet, Adzuna und
-        Jooble (beide bündeln Anzeigen vieler anderer Börsen). Je Suchbegriff
-        und Ort holt die App bis zu 300 Stellen auf einmal, „Mehr Treffer laden“ holt die nächsten. Dieselbe Stelle
-        erscheint nur einmal, auch wenn sie mehrfach oder für mehrere Orte ausgeschrieben ist. Gehalt, Homeoffice und
-        Quereinstieg stammen aus den Angaben der Anzeige. Gemerkte und ausgeblendete Treffer liegen nur in diesem
-        Browser. Die App bewirbt sich nirgends selbst.
-      </p>
+      <details className="border-t border-tinte/15 text-sm text-gray-700">
+        <summary className="py-3 font-medium text-petrol-dunkel">Quellen und Speicherung</summary>
+        <p className="max-w-prose leading-relaxed">
+          Wir durchsuchen die Bundesagentur für Arbeit, Arbeitnow und, wenn eingerichtet, Adzuna und Jooble.
+          Pro Suchbegriff und Ort laden wir bis zu 300 Stellen und fassen doppelte Anzeigen zusammen.
+          Gehalt, Homeoffice und Quereinstieg stammen aus den Anzeigen.
+        </p>
+        <p className="mt-2 max-w-prose leading-relaxed">
+          Gemerkte und ausgeblendete Stellen bleiben in diesem Browser. Die App verschickt keine Bewerbungen.
+        </p>
+      </details>
     </div>
   )
 }
@@ -926,7 +933,7 @@ export function StellensuchePage() {
 function QuellenMarke({ name, stand }: { name: string; stand: QuellenStand }) {
   if (stand === 'aus') return null
   return (
-    <span className={`rounded-full px-2 py-0.5 ${stand === 'ok' ? 'bg-green-100 text-green-900' : 'bg-amber-100 text-amber-950'}`}>
+    <span className={`rounded px-2 py-0.5 ${stand === 'ok' ? 'bg-green-100 text-green-900' : 'bg-amber-100 text-amber-950'}`}>
       {name}: {stand === 'ok' ? 'durchsucht' : 'antwortet nicht'}
     </span>
   )
@@ -973,78 +980,75 @@ function FundKarte({ fund, einordnung, bewerbungId, gemerkt, zeigtBegriff, offen
   ].filter(Boolean)
 
   return (
-    <li className={`rounded-xl border bg-white p-4 shadow-sm transition-colors ${offen ? 'border-petrol' : 'border-gray-200 hover:border-petrol-rand'}`}>
-      <div className="flex items-start gap-3">
-        <button
-          type="button"
-          onClick={onMerken}
-          aria-pressed={gemerkt}
-          aria-label={gemerkt ? `${fund.titel} von der Merkliste nehmen` : `${fund.titel} merken`}
-          title={gemerkt ? 'Von der Merkliste nehmen' : 'Merken'}
-          className={`mt-0.5 text-2xl leading-none ${gemerkt ? 'text-orange' : 'text-gray-300 hover:text-orange'}`}
-        >
-          {gemerkt ? '★' : '☆'}
-        </button>
-        <div className="min-w-0 flex-1 space-y-1.5">
-          <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
-            <h3 className="min-w-0 text-base font-semibold break-words">{fund.titel}</h3>
-            <span className="flex shrink-0 flex-wrap gap-1.5 text-xs">
-              {einordnung && einordnung.rang > 0 && <span className="rounded-full bg-orange px-2 py-0.5 font-bold text-white">Platz {einordnung.rang}</span>}
-              {einordnung && <span className={`rounded-full px-2 py-0.5 font-medium ${NAEHE_TEXT[einordnung.naehe].klassen}`}>{NAEHE_TEXT[einordnung.naehe].name}</span>}
-              <span className="rounded-full bg-gray-100 px-2 py-0.5 text-gray-600">{QUELLE_NAME[fund.quelle]}</span>
-            </span>
+    <li className={`relative py-5 ${offen ? 'bg-petrol-hell/25' : ''}`}>
+      <button
+        type="button"
+        onClick={onMerken}
+        aria-pressed={gemerkt}
+        aria-label={`${fund.titel} merken`}
+        title={gemerkt ? 'Von der Merkliste nehmen' : 'Merken'}
+        className={`absolute top-3 right-0 inline-flex size-11 items-center justify-center rounded-md hover:bg-creme ${gemerkt ? 'text-amber-900' : 'text-gray-600'}`}
+      >
+        <Star size={21} fill={gemerkt ? 'var(--color-orange)' : 'none'} aria-hidden="true" />
+      </button>
+      <div className="min-w-0 space-y-2">
+          <div className="pr-12">
+            <h3 className="text-lg leading-snug font-semibold text-petrol-dunkel">{fund.titel}</h3>
+            <p className="mt-1 text-sm font-medium">{fund.arbeitgeber || 'Arbeitgeber nicht genannt'}</p>
           </div>
-          <p className="text-sm text-gray-800">{fund.arbeitgeber || 'Arbeitgeber nicht genannt'}</p>
-          <p className="text-sm text-gray-600">{zeile.join(' · ')}</p>
-          {(fund.gehalt || fund.homeoffice || fund.quereinstieg || fund.weitere_orte.length > 0) && (
-            <p className="flex flex-wrap gap-1.5 text-xs">
-              {fund.gehalt && <span className="rounded-full bg-creme px-2 py-0.5 font-medium text-tinte">{fund.gehalt}</span>}
-              {fund.homeoffice && <span className="rounded-full bg-petrol-hell px-2 py-0.5 text-petrol-dunkel">Homeoffice möglich</span>}
-              {fund.quereinstieg && <span className="rounded-full bg-petrol-hell px-2 py-0.5 text-petrol-dunkel">Quereinstieg möglich</span>}
-              {fund.weitere_orte.length > 0 && (
-                <span className="rounded-full bg-gray-100 px-2 py-0.5 text-gray-600">auch in {fund.weitere_orte.join(', ')}</span>
-              )}
+          <p className="flex items-start gap-1.5 text-sm text-gray-600">
+            {fund.ort && <MapPin size={16} className="mt-0.5 shrink-0" aria-hidden="true" />}
+            {[...zeile, QUELLE_NAME[fund.quelle]].filter(Boolean).join(' · ')}
+          </p>
+          {fund.weitere_orte.length > 0 && <p className="text-sm text-gray-600">Auch in {fund.weitere_orte.join(', ')}</p>}
+          <p className="empty:hidden text-sm font-medium text-petrol-dunkel">
+            {[fund.gehalt, fund.homeoffice && 'Homeoffice möglich', fund.quereinstieg && 'Quereinstieg möglich'].filter(Boolean).join(' · ')}
+          </p>
+          {einordnung && (
+            <p className="text-sm leading-relaxed text-gray-700">
+              {einordnung.rang > 0 && <strong className="mr-2">Platz {einordnung.rang}</strong>}
+              <span className={`mr-2 rounded px-2 py-0.5 font-medium ${NAEHE_TEXT[einordnung.naehe].klassen}`}>{NAEHE_TEXT[einordnung.naehe].name}</span>
+              {einordnung.grund}
             </p>
           )}
-          {einordnung?.grund && <p className="text-sm text-gray-700">{einordnung.grund}</p>}
-          {zeigtBegriff && fund.ueber.length > 0 && <p className="text-xs text-gray-500">Gefunden über „{fund.ueber.join('“, „')}“</p>}
+          {zeigtBegriff && fund.ueber.length > 0 && <p className="text-sm text-gray-600">Gefunden über „{fund.ueber.join('“, „')}“</p>}
 
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1 text-sm">
             {bewerbungId ? (
               <Link to={`/bewerbung/${bewerbungId}`} className="rounded-md bg-petrol-hell px-3 py-1.5 font-medium text-petrol-dunkel">
-                Schon im Tracker ansehen
+                Im Tracker öffnen
               </Link>
             ) : (
               <button type="button" onClick={onBewerben} disabled={gesperrt} className={knopf}>
                 {laedt && !offen ? 'Anzeige wird geholt …' : 'Bewerbung vorbereiten'}
               </button>
             )}
-            <button type="button" onClick={onVorschau} aria-expanded={offen} className="font-medium text-petrol underline">
+            <button type="button" onClick={onVorschau} disabled={gesperrt && !offen} aria-expanded={offen} className="font-medium text-petrol underline">
               {offen ? 'Vorschau schließen' : 'Vorschau'}
             </button>
             <a href={fund.url} target="_blank" rel="noopener noreferrer" className="font-medium text-petrol underline">
-              Anzeige öffnen ↗
+              Anzeige öffnen <ArrowUpRight size={15} className="inline" aria-hidden="true" />
             </a>
             {onAusblenden && (
-              <button type="button" onClick={onAusblenden} className="ml-auto text-gray-500 underline hover:text-gray-800">
+              <button type="button" onClick={onAusblenden} className="min-h-11 text-gray-600 underline hover:text-gray-800 sm:ml-auto">
                 Ausblenden
               </button>
             )}
           </div>
 
           {offen && (
-            <div className="mt-2 rounded-lg border border-gray-200 bg-papier/40 p-3 text-sm">
+            <div className="mt-3 border-l-2 border-petrol bg-white p-4 leading-relaxed">
               {fund.quelle !== 'ba' ? (
                 <>
                   <p className="whitespace-pre-wrap text-gray-800">{fund.kurz || 'Zu dieser Anzeige gibt es hier nur den Titel.'}</p>
-                  <p className="mt-2 text-xs text-gray-500">Auszug. Den ganzen Text zeigt die Quelle unter „Anzeige öffnen“.</p>
+                  <p className="mt-2 text-sm text-gray-600">Auszug. Den ganzen Text zeigt die Quelle unter „Anzeige öffnen“.</p>
                 </>
               ) : laedt || !anzeige ? (
                 <p className="text-gray-600">Die Anzeige wird geholt …</p>
               ) : 'fehler' in anzeige ? (
-                <p className="text-red-800">{anzeige.fehler}</p>
+                <p role="alert" className="text-red-800">{anzeige.fehler}</p>
               ) : anzeige.beschreibung ? (
-                <p className="max-h-96 overflow-y-auto whitespace-pre-wrap text-gray-800">{anzeige.beschreibung}</p>
+                <p tabIndex={0} className="max-h-96 max-w-prose overflow-y-auto whitespace-pre-wrap text-gray-800">{anzeige.beschreibung}</p>
               ) : (
                 <p className="text-gray-700">
                   Der Text dieser Anzeige liegt nur beim Arbeitgeber.{' '}
@@ -1055,7 +1059,6 @@ function FundKarte({ fund, einordnung, bewerbungId, gemerkt, zeigtBegriff, offen
               )}
             </div>
           )}
-        </div>
       </div>
     </li>
   )

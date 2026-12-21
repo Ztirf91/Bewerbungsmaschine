@@ -53,7 +53,7 @@ export function NeuSchreibenKasten({ startKreativitaet, laeuft, onStart }: Props
           onChange={(e) => setWuensche(e.target.value)}
         />
         <span className="mt-1 block text-xs text-gray-500">
-          Leer lassen = neue Fassung mit anderem Einstieg. Für einzelne Absätze besser oben „✨ überarbeiten“ nutzen.
+          Lass das Feld frei für einen neuen Einstieg. Deine bisherige Fassung kannst du nach dem Ersetzen wiederherstellen.
         </span>
       </label>
       <KreativitaetAuswahl wert={kreativitaet} onAendern={setKreativitaet} gesperrt={laeuft} />
@@ -61,7 +61,7 @@ export function NeuSchreibenKasten({ startKreativitaet, laeuft, onStart }: Props
       {laeuft ? (
         <div className="flex items-center gap-3 text-sm text-petrol" role="status">
           <span className="h-4 w-4 animate-spin rounded-full border-2 border-petrol border-t-transparent" />
-          <span className="text-schimmer">Die Maschine schreibt das Anschreiben neu …</span> ({sekunden} s, meist 20–60 s)
+          <span className="text-schimmer">Die Maschine schreibt das Anschreiben neu …</span> <span aria-live="off">{sekunden} s</span>
         </div>
       ) : (
         <div className="flex flex-wrap gap-3">

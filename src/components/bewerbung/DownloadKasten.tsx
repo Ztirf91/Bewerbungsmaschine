@@ -79,13 +79,14 @@ export function DownloadKasten({ bewerbung, onZumLebenslauf }: { bewerbung: Bewe
         <button
           type="button"
           onClick={alsWord}
-          disabled={erzeugt}
+          disabled={erzeugt || hatUnterschrift === null}
           className="rounded-md bg-petrol px-4 py-2 text-sm font-medium text-white hover:bg-petrol-dunkel disabled:opacity-50"
         >
           {erzeugt ? 'Wird erstellt …' : 'Als Word (.docx)'}
         </button>
         <a
-          href={pdfAdresse}
+          href={hatUnterschrift === null ? undefined : pdfAdresse}
+          aria-disabled={hatUnterschrift === null}
           target="_blank"
           rel="noopener"
           className="rounded-md border border-petrol px-4 py-2 text-sm font-medium text-petrol hover:bg-petrol-hell"
@@ -106,7 +107,7 @@ export function DownloadKasten({ bewerbung, onZumLebenslauf }: { bewerbung: Bewe
           </>
         )}
       </p>
-      {fehler && <p className="text-sm text-red-700">{fehler}</p>}
+      {fehler && <p role="alert" className="text-sm text-red-700">{fehler}</p>}
 
       <h3 className="pt-2 text-sm font-semibold">Lebenslauf</h3>
       <div className="flex flex-wrap items-center gap-2">

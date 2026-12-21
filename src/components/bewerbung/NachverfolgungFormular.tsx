@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ausDatumZeitEingabe, zuDatumZeitEingabe } from '../../lib/datum'
 import { KANAL_WERTE, type Bewerbung, type BewerbungAenderung, type Idee, type Kanal } from '../../types'
 import { Eingabefeld, eingabeKlassen } from '../Eingabefeld'
 
 interface Props {
+  onOffen: (offen: boolean) => void
   bewerbung: Bewerbung
   /** Die festgelegten Pfade aus dem Karrierecoach. Leer, wenn es noch keine gibt. */
   pfade: Idee[]
@@ -23,12 +24,17 @@ function ausBewerbung(b: Bewerbung) {
 }
 
 /** Nächster Schritt, Kanal, Interviewtermin, Notizen. */
-export function NachverfolgungFormular({ bewerbung, pfade, onSpeichern }: Props) {
+export function NachverfolgungFormular({ onOffen, bewerbung, pfade, onSpeichern }: Props) {
   const gespeichert = ausBewerbung(bewerbung)
   const [werte, setWerte] = useState(gespeichert)
   const [speichert, setSpeichert] = useState(false)
 
   const geaendert = (Object.keys(werte) as (keyof typeof werte)[]).some((k) => werte[k] !== gespeichert[k])
+
+  useEffect(() => {
+    onOffen(geaendert)
+    return () => onOffen(false)
+  }, [geaendert, onOffen])
 
   function aendern(feld: keyof typeof werte, wert: string) {
     setWerte((alt) => ({ ...alt, [feld]: wert }))
@@ -60,7 +66,7 @@ export function NachverfolgungFormular({ bewerbung, pfade, onSpeichern }: Props)
           onChange={(e) => aendern('naechster_schritt', e.target.value)}
         />
       </Eingabefeld>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
         <Eingabefeld label="Bis wann">
           <input
             type="date"
@@ -117,7 +123,7 @@ export function NachverfolgungFormular({ bewerbung, pfade, onSpeichern }: Props)
         disabled={!geaendert || speichert}
         className="rounded-md bg-petrol px-4 py-2 text-sm font-medium text-white hover:bg-petrol-dunkel disabled:opacity-50"
       >
-        {speichert ? 'Wird gespeichert …' : 'Speichern'}
+        {speichert ? 'Wird gespeichert …' : 'Nachverfolgung speichern'}
       </button>
     </section>
   )

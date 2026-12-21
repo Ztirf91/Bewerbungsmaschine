@@ -56,21 +56,18 @@ export function Rangfolge({ punkte, onEinordnen, onKonflikte, konflikteLaufen, g
   return (
     <details className="rounded-lg border border-gray-200 bg-white p-4">
       <summary className="cursor-pointer font-semibold">
-        Tiefgang (freiwillig): Was wiegt wie schwer?
+        Was ist dir am wichtigsten?
         {einsortiert.length > 0 && <span className="ml-2 text-sm font-normal text-gray-500">{einsortiert.length} einsortiert</span>}
       </summary>
 
       <div className="mt-3 space-y-4 text-sm">
         <p className="text-gray-700">
-          Nicht alle Wünsche lassen sich gleichzeitig erfüllen. Wer sie nicht ordnet, lässt den lautesten gewinnen. Sortier
-          hier ein, was im Zweifel vorgeht. Die Richtungen im Zielpool richten sich danach: Unverhandelbares darf keine
-          Idee verletzen, „Weg damit“ zählt nicht mehr mit.
+          Ordne deine Wünsche nach ihrer Bedeutung. Der Coach berücksichtigt deine Prioritäten bei neuen Vorschlägen.
         </p>
 
         {liste.length === 0 ? (
           <p className="rounded-md bg-gray-50 px-3 py-2 text-gray-700">
-            Dafür braucht es bestätigte Punkte im Bild von dir (Interesse, Antrieb, Rahmen, Grenzen). Beantworte oben ein
-            paar Fragen und bestätige, was stimmt.
+            Sobald du Interessen, Antrieb, Rahmen oder Grenzen bestätigt hast, kannst du sie hier einordnen.
           </p>
         ) : (
           <>
@@ -86,8 +83,7 @@ export function Rangfolge({ punkte, onEinordnen, onKonflikte, konflikteLaufen, g
               </ul>
               {offen.length > 0 && einsortiert.length > 0 && (
                 <p className="mt-2 text-gray-600">
-                  Zu den leeren Bereichen fragt die KI im Gespräch oben gezielt nach. Ein leerer Bereich ist oft ein Wunsch,
-                  den man sich nicht eingesteht.
+                  Du kannst die offenen Bereiche im Gespräch mit dem Coach erkunden.
                 </p>
               )}
             </div>

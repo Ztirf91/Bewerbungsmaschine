@@ -1,25 +1,7 @@
-import { useEffect, useState } from 'react'
 import type { Idee, IdeeAenderung } from '../types'
 import { gruppiereIdeen } from './ideen'
 import { knopf } from './klassen'
 import { IdeenKarte } from './IdeenKarte'
-
-const SCHRITTE = ['Dein Stand wird gelesen …', 'Die Strecken werden geprüft …']
-
-function Fortschritt() {
-  const [schritt, setSchritt] = useState(0)
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setSchritt((n) => (n + 1) % SCHRITTE.length), 8000)
-    return () => window.clearInterval(timer)
-  }, [])
-
-  return (
-    <p aria-live="polite" className="text-sm text-gray-600">
-      {SCHRITTE[schritt]}
-    </p>
-  )
-}
 
 interface StrategieAbschnittProps {
   ideen: Idee[]
@@ -48,10 +30,10 @@ export function StrategieAbschnitt({
   return (
     <section id="ziele" className="scroll-mt-24 space-y-4">
       <div>
-        <h2 className="text-xl font-semibold">Zielpool</h2>
+        <h2 className="text-xl font-semibold">Berufliche Richtungen</h2>
         <p className="mt-1 text-sm text-gray-600">
-          Wo Wollen und Realität sich überschneiden: worin du gut bist und was du gern tust – und was die Welt braucht.
-          Mehrere dürfen offen bleiben. Womit du ernst machst, legst du darunter als Pfad fest.
+          Sammle mögliche Ziele und überlege, welche du genauer kennenlernen möchtest.
+          Ein Ziel, das du ausprobieren willst, kannst du als Pfad festlegen.
         </p>
       </div>
 
@@ -59,45 +41,52 @@ export function StrategieAbschnitt({
         <button type="button" onClick={onVorschlagen} disabled={!kannVorschlagen || schlaegtVor} className={knopf}>
           {schlaegtVor ? 'Wird vorgeschlagen …' : schonWas ? 'Neu vorschlagen' : 'Richtungen vorschlagen'}
         </button>
-        {schlaegtVor && <Fortschritt />}
+        {schlaegtVor && <p role="status" className="text-sm text-gray-600">Der Coach erarbeitet Vorschläge für dich …</p>}
       </div>
       {!kannVorschlagen && !schlaegtVor && (
-        <p className="text-sm text-gray-600">Dafür braucht es ein paar Sätze unter „Was du schon kannst“.</p>
+        <p className="text-sm text-gray-600">
+          Damit der Coach Vorschläge machen kann, beschreibe zuerst{' '}
+          <a href="#erfahrung-eingeben" className="font-medium text-petrol underline">deine bisherige Erfahrung</a>.
+        </p>
       )}
 
-      <IdeenGruppe
-        titel="Zielpool"
-        leer="Noch nichts angehakt. Hake unten an, was du genauer ansehen willst."
-        ideen={gruppen.erforschen}
-        kennzeichen={(idee) => (idee.pfad_seit ? (idee.pfad_haupt ? 'Hauptpfad' : 'Pfad') : 'Im Zielpool')}
-        onSpeichern={onSpeichern}
-        onFestlegen={onFestlegen}
-        speichertId={speichertId}
-        gesperrt={schlaegtVor}
-      />
-      <IdeenGruppe
-        titel="Neue Vorschläge"
-        leer="Noch keine neuen Vorschläge."
-        ideen={gruppen.vorschlag}
-        onSpeichern={onSpeichern}
-        onFestlegen={onFestlegen}
-        speichertId={speichertId}
-        gesperrt={schlaegtVor}
-      />
-
-      <details className="rounded-lg border border-gray-200 bg-white p-4">
-        <summary className="cursor-pointer text-sm font-medium">Zurückgestellt ({gruppen.zurueckgestellt.length})</summary>
-        <div className="mt-4">
-          <IdeenListe
-            ideen={gruppen.zurueckgestellt}
-            leer="Nichts zurückgestellt."
+      {ideen.length > 0 && (
+        <>
+          <IdeenGruppe
+            titel="Zielpool"
+            leer="Noch nichts angehakt. Hake unten an, was du genauer ansehen willst."
+            ideen={gruppen.erforschen}
+            kennzeichen={(idee) => (idee.pfad_seit ? (idee.pfad_haupt ? 'Hauptpfad' : 'Pfad') : 'Im Zielpool')}
             onSpeichern={onSpeichern}
             onFestlegen={onFestlegen}
             speichertId={speichertId}
             gesperrt={schlaegtVor}
           />
-        </div>
-      </details>
+          <IdeenGruppe
+            titel="Neue Vorschläge"
+            leer="Noch keine neuen Vorschläge."
+            ideen={gruppen.vorschlag}
+            onSpeichern={onSpeichern}
+            onFestlegen={onFestlegen}
+            speichertId={speichertId}
+            gesperrt={schlaegtVor}
+          />
+
+          <details className="rounded-lg border border-gray-200 bg-white p-4">
+            <summary className="cursor-pointer text-sm font-medium">Zurückgestellt ({gruppen.zurueckgestellt.length})</summary>
+            <div className="mt-4">
+              <IdeenListe
+                ideen={gruppen.zurueckgestellt}
+                leer="Nichts zurückgestellt."
+                onSpeichern={onSpeichern}
+                onFestlegen={onFestlegen}
+                speichertId={speichertId}
+                gesperrt={schlaegtVor}
+              />
+            </div>
+          </details>
+        </>
+      )}
     </section>
   )
 }

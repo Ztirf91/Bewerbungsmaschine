@@ -1,27 +1,30 @@
 @import "tailwindcss";
+@import "./design.css";
+@import "./konto.css";
+@import "./arbeitsraum.css";
 
 /*
  * Farben der App – abgeleitet von der Bewerbungsmaschine (Petrol, Orange, Creme).
  * Hier zentral festgelegt: Ein Wert ändern ändert ihn überall (z. B. bg-petrol, text-orange).
  */
 @theme {
-  --color-petrol: #1f6f6b;
+  --color-petrol: #17655e;
   --color-petrol-dunkel: #165451;
   --color-petrol-mittel: #4f9a95;
   --color-petrol-rand: #a9d1ce;
   --color-petrol-hell: #e3f0ee;
-  --color-orange: #e8792b;
+  --color-orange: var(--accent);
   --color-creme: #f6ede3;
   /* Hintergrund des Maschinenbilds – die Seite hat genau diese Farbe, damit man keine Bildkante sieht */
   --color-papier: #fef0de;
   --color-tinte: #16201f;
-  /* Schrift für Titel: Serifenschrift wie auf den Schildern der Maschine (Systemschrift, nichts wird nachgeladen) */
-  --font-titel: Georgia, Cambria, 'Times New Roman', serif;
+  /* Schrift für Titel: Serifenschrift wie auf den Schildern der Maschine (lokale Webfonts) */
+  --font-titel: Newsreader, Georgia, Cambria, serif;
 }
 
 body {
   /* Farbe der Werkstatt, damit beim Überscrollen kein heller Rand aufblitzt. */
-  background-color: #0e1118;
+  background-color: var(--background);
 }
 
 /* ---------- Licht-Ebene der Maschine (MaschinenBild.tsx) ---------- */
@@ -835,16 +838,6 @@ body {
     animation: meldung-ein 200ms var(--ease-weich) backwards;
   }
 
-  /* Seitenwechsel: Der Inhalt kommt in kleinen Schritten von unten. Danach bleibt nichts zurück. */
-  .seite-ein > * > * {
-    animation: seite-ein 260ms var(--ease-weich) backwards;
-  }
-  .seite-ein > * > *:nth-child(2) { animation-delay: 45ms; }
-  .seite-ein > * > *:nth-child(3) { animation-delay: 90ms; }
-  .seite-ein > * > *:nth-child(4) { animation-delay: 135ms; }
-  .seite-ein > * > *:nth-child(5) { animation-delay: 180ms; }
-  .seite-ein > * > *:nth-child(n + 6) { animation-delay: 225ms; }
-
   /* Die KI arbeitet: ein Lichtstreif läuft durch den Text, wie über den Glaszylinder der Maschine. */
   .text-schimmer {
     background: linear-gradient(
@@ -871,10 +864,6 @@ body {
   }
 }
 
-@keyframes seite-ein {
-  from { opacity: 0; transform: translateY(8px); }
-}
-
 @keyframes meldung-ein {
   from { opacity: 0; transform: translateY(-4px); }
 }
@@ -891,7 +880,6 @@ body {
 
 /* „Bewegung reduzieren“ und Druck: alles steht still, nichts fehlt. */
 @media (prefers-reduced-motion: reduce), print {
-  .seite-ein > * > *,
   main :is([role='status'], [role='alert']),
   .skelett {
     animation: none !important;
@@ -1146,73 +1134,10 @@ button.randnotiz:hover {
   }
 }
 
-/* ---------- Befehlsleiste (Strg+K) ---------- */
-.befehlsleiste {
-  animation: befehlsleiste-ein 160ms var(--ease-weich) backwards;
-}
-
-.befehlsleiste .befehlsleiste-eingabe:focus-visible {
-  outline: none;
-  box-shadow: none;
-  border-color: var(--color-petrol-rand);
-}
-
 @keyframes befehlsleiste-ein {
   from { opacity: 0; transform: translateY(-8px) scale(0.98); }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .befehlsleiste {
-    animation: none;
-  }
-}
-
-/* Die große Maschine als schwebende Karte, solange die KI arbeitet (Arbeitsseiten). */
-.maschine-schwebt {
-  animation: maschine-schwebt-ein 260ms var(--ease-weich) backwards;
-}
-
-@keyframes maschine-schwebt-ein {
-  from { opacity: 0; transform: translateY(16px) scale(0.96); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .maschine-schwebt {
-    animation: none;
-  }
-}
-
-/* ---------- Werkstatt bei Nacht: dunkler Seitenhintergrund, die Maschine leuchtet ---------- */
-/*
- * .werkstatt ist der Rahmen jeder Seite. Text darin ist hell: Die beiden Farb-Variablen werden hier
- * umgestellt, damit Klassen wie text-tinte und text-petrol-dunkel im Rahmen von selbst hell werden.
- * Auf jeder weißen Fläche (Arbeitsfläche, Karten, Dialoge) gelten wieder die dunklen Werte.
- */
-.werkstatt {
-  --color-tinte: #f6ead6;
-  --color-petrol-dunkel: #f6ead6;
-  /* Tinte: fast schwarzes Blau. Der Grund bringt keine eigene Farbe mit, die Maschine ist das einzig Farbige. */
-  background-color: #0e1118;
-  background-image: radial-gradient(ellipse 95% 75% at 50% 0%, #343c50 0%, #1b202c 46%, #0e1118 100%);
-  background-attachment: fixed;
-  color: #f6ead6;
-}
-
-@layer base {
-  .werkstatt :is(.arbeitsflaeche, .bg-white, [role='dialog']) {
-    --color-tinte: #16201f;
-    --color-petrol-dunkel: #165451;
-    color: #16201f;
-  }
-}
-
-/* Die Arbeitsfläche: warmes Papierweiß, das sich klar vom Dunkel abhebt. */
-.arbeitsflaeche {
-  background: #fffdf8;
-  box-shadow:
-    0 1px 0 rgb(255 255 255 / 0.6) inset,
-    0 30px 60px -24px rgb(0 0 0 / 0.65);
-}
 
 /* Schein hinter der Maschine. Kräftiger, solange die KI arbeitet. */
 .m-schein {
@@ -1222,59 +1147,12 @@ button.randnotiz:hover {
   background: radial-gradient(ellipse at 50% 48%, rgb(255 205 130 / 0.4) 0%, rgb(232 121 43 / 0.15) 42%, transparent 70%);
   filter: blur(22px);
   transition: opacity 600ms var(--ease-weich);
-  opacity: 0.8;
+  opacity: 0.38;
 }
 
 .m-schein-stark {
   opacity: 1;
   background: radial-gradient(ellipse at 50% 48%, rgb(255 214 150 / 0.6) 0%, rgb(232 121 43 / 0.25) 45%, transparent 72%);
-}
-
-/* Die kleine Maschine in der Kopfleiste. Sie erscheint, sobald die große aus dem Bild gescrollt ist. */
-.kopf-maschine {
-  position: relative;
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 0.6rem;
-  max-width: 0;
-  overflow: hidden;
-  opacity: 0;
-  pointer-events: none;
-  transition:
-    max-width 280ms var(--ease-weich),
-    opacity 280ms var(--ease-weich);
-}
-
-.kopf-maschine-da {
-  max-width: 20rem;
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.kopf-maschine img {
-  position: relative;
-  width: 4.125rem;
-  max-width: none;
-  height: 2.75rem;
-}
-
-.kopf-maschine::before {
-  position: absolute;
-  top: 12%;
-  left: 0.4rem;
-  width: 3.3rem;
-  height: 76%;
-  border-radius: 50%;
-  background: radial-gradient(ellipse at center, rgb(255 205 130 / 0.5), transparent 70%);
-  filter: blur(7px);
-  content: '';
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .kopf-maschine {
-    transition: none;
-  }
 }
 
 /* ---------- Das Blatt im Editor mit den echten Maßen des PDFs ---------- */

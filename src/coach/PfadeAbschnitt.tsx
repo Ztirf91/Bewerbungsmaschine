@@ -59,9 +59,8 @@ export function PfadeAbschnitt({ ideen, rueckmeldungen, onFestlegen, speichertId
       <div>
         <h2 className="text-xl font-semibold">Deine Pfade</h2>
         <p className="mt-1 text-sm text-gray-600">
-          Hier legst du dich fest. Ein Pfad reicht, drei sind ein guter Richtwert, mehr sind möglich. Ein Pfad ist kein Urteil fürs Leben,
-          sondern ein Versuch mit Ansage. Du sagst, warum du glaubst, dass er passt, wie du das günstig prüfst und woran
-          du merkst, dass er nicht trägt. Stellensuche, Bewerbungen und Gespräche laufen danach je Pfad.
+          Ein Pfad verbindet dein Ziel mit deiner Stellensuche, deinen Bewerbungen und Gesprächen.
+          Lege fest, wie du herausfindest, ob die Richtung zu dir passt.
         </p>
       </div>
 
@@ -99,7 +98,7 @@ export function PfadeAbschnitt({ ideen, rueckmeldungen, onFestlegen, speichertId
       )}
 
       {kandidaten.length > 0 && (
-        <div className="space-y-2 rounded-lg border border-dashed border-gray-300 bg-white p-4">
+        <div className="space-y-2 border-t border-tinte/15 pt-4">
           <h3 className="font-semibold">Aus dem Zielpool festlegen</h3>
           {voll ? (
             <p className="text-sm text-gray-600">

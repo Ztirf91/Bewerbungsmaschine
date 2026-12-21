@@ -35,7 +35,7 @@ export function ProfilfotoKasten({
       if (error) {
         setMeldung({
           art: 'fehler',
-          text: 'Der Speicherplatz für Profilfotos fehlt noch. Bitte die Datei supabase/migrations/20261220_profilfoto.sql im Supabase-SQL-Editor ausführen.',
+          text: 'Der Speicherplatz für Profilfotos fehlt noch. Bitte wende dich an den Betreiber.',
         })
       }
       zeige(bild)
@@ -68,7 +68,7 @@ export function ProfilfotoKasten({
         setMeldung({
           art: 'fehler',
           text: /bucket/i.test(error.message)
-            ? 'Der Speicherplatz für Profilfotos ist noch nicht eingerichtet. Bitte die Datei supabase/migrations/20261220_profilfoto.sql im Supabase-SQL-Editor ausführen.'
+            ? 'Der Speicherplatz für Profilfotos ist noch nicht eingerichtet. Bitte wende dich an den Betreiber.'
             : 'Das Foto konnte nicht gespeichert werden. Vermutlich war die Internetverbindung kurz weg oder die Anmeldung ist abgelaufen. Bitte noch einmal versuchen.',
         })
         return
@@ -100,9 +100,9 @@ export function ProfilfotoKasten({
   }
 
   return (
-    <section id="profilfoto" className="space-y-4 rounded-2xl border border-petrol/10 bg-white p-4 sm:p-5" aria-labelledby="profilfoto-titel">
+    <section id="profilfoto" className="space-y-4 rounded-lg border border-petrol/10 bg-white p-4 sm:p-5" aria-labelledby="profilfoto-titel">
       <div className="flex flex-wrap items-start gap-4">
-        <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-petrol-hell">
+        <div className="flex size-16 sm:size-20 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-petrol-hell">
           {laedt ? (
             <span className="px-2 text-center text-xs text-gray-500">Lädt …</span>
           ) : vorschau ? (
@@ -116,15 +116,14 @@ export function ProfilfotoKasten({
             Profilfoto
           </h2>
           <p className="mt-1 text-sm text-gray-600">
-            Zuerst hochladen, danach steht es oben auf dem Lebenslauf, in Word und PDF. Die App schneidet es quadratisch zu.
-            Gespeichert wird nur das bearbeitete Bild, und nur du kannst es sehen.
+            Optional. Dein Foto wird quadratisch zugeschnitten und sofort gespeichert. Es erscheint in Word und PDF.
           </p>
         </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
         <label
-          className={`inline-block cursor-pointer rounded-md border border-petrol px-4 py-2 text-sm font-medium text-petrol hover:bg-petrol-hell ${
+          className={`inline-flex min-h-11 items-center cursor-pointer has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-petrol rounded-md border border-petrol px-4 py-2 text-sm font-medium text-petrol hover:bg-petrol-hell ${
             arbeitet ? 'pointer-events-none opacity-50' : ''
           }`}
         >

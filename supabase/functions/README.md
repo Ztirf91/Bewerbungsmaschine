@@ -94,7 +94,13 @@ Antwortet die Bundesagentur nicht, steht der Status in den Logs der Function (`j
 
 Wer sich neu anmeldet, wartet. Du bekommst eine Mail und gibst über den Link darin frei. Dafür:
 
-1. Migration `supabase/migrations/20261218_zugang_mail.sql` im SQL-Editor ausführen.
+1. Im SQL-Editor nacheinander ausführen: `supabase/migrations/20261218_zugang.sql`, dann `supabase/migrations/20261218_zugang_mail.sql`. Beide Skripte können mehrfach laufen. Danach die eigene Adresse als Betreiber eintragen (die Adresse, mit der du dich anmeldest). Sie steht bewusst in keiner Datei im Repository:
+
+```sql
+insert into public.app_admins (email) values ('deine@mail.de')
+  on conflict (email) do nothing;
+```
+
 2. Bei [Resend](https://resend.com) ein kostenloses Konto anlegen, **mit derselben E-Mail-Adresse, die in `app_admins` steht**, und einen API-Key erzeugen. Ohne eigene Domain verschickt Resend nur an die Adresse des Kontos. Das reicht hier, weil die Mail nur an dich geht.
 3. Secrets setzen:
 
@@ -102,14 +108,43 @@ Wer sich neu anmeldet, wartet. Du bekommst eine Mail und gibst über den Link da
 supabase secrets set RESEND_API_KEY=re_...
 # Eine lange Zufallsfolge, z. B. aus einem Passwort-Generator (mindestens 32 Zeichen). Unterschreibt die Links.
 supabase secrets set FREIGABE_SECRET=...
-# Adresse, unter der die App läuft. Lokal: http://localhost:5173. Gehostet: https://bewerbungsmaschine.vercel.app
-supabase secrets set APP_URL=https://bewerbungsmaschine.vercel.app
+# Optional. Adresse der App für die Links in der Mail. Ohne das Secret gilt https://bewerbungsmaschine.vercel.app.
+# Nur setzen, wenn die App woanders läuft, z. B. zum lokalen Testen: http://localhost:5173 (ohne Schrägstrich am Ende).
+# supabase secrets set APP_URL=http://localhost:5173
+# Optional. Absender der Mail. Braucht eine bei Resend bestätigte Domain. Ohne das Secret: onboarding@resend.dev.
+# supabase secrets set FREIGABE_ABSENDER="Bewerbungsmaschine <freigabe@deine-domain.de>"
 ```
 
-4. `supabase functions deploy zugang`
+4. `supabase functions deploy zugang`. Die Einstellung `verify_jwt = false` kommt aus `supabase/config.toml`. Wer die Function im Dashboard anlegt, muss dort „Verify JWT“ ausschalten, sonst weist das Gateway den Link aus der Mail ab.
+5. Im Dashboard unter **Authentication → Sign In / Providers → Email** muss „Confirm email“ eingeschaltet sein. Wer Betreiber ist, entscheidet allein die E-Mail-Adresse. Ohne Bestätigung könnte sich jemand mit einer fremden Adresse registrieren.
 
-Solange die App nur lokal läuft, funktioniert der Link aus der Mail nur auf dem Rechner, auf dem `npm run dev` läuft.
-Wer `FREIGABE_SECRET` ändert, macht alle alten Links ungültig.
+| Secret | Pflicht | Wofür |
+|---|---|---|
+| `RESEND_API_KEY` | ja | Versand der Mail an den Betreiber |
+| `FREIGABE_SECRET` | ja, mindestens 16 Zeichen | Unterschreibt die Links (HMAC-SHA-256 über Konto und Aktion) |
+| `APP_URL` | nein | Adresse der App in den Links. Vorgabe: die Adresse auf Vercel |
+| `FREIGABE_ABSENDER` | nein | Absender der Mail. Vorgabe: `onboarding@resend.dev` |
+
+Fehlt ein Pflicht-Secret, antwortet `zugang/melden` mit 500 und das Wartezimmer zeigt, dass die Benachrichtigung nicht bestätigt werden konnte. Der Grund steht in den Logs der Function.
+
+Zu derselben Anfrage geht höchstens eine Mail in 24 Stunden raus (Spalte `zugang.gemeldet_am`), auch wenn mehrere Aufrufe gleichzeitig kommen. Scheitert der Versand, wird die Sperre zurückgenommen.
+
+Die Links laufen nicht ab: Mit „Sperren“ aus einer alten Mail lässt sich ein Zugang später wieder entziehen, mit „Freigeben“ wieder erteilen. Deshalb die Mail nicht weiterleiten. Wer `FREIGABE_SECRET` ändert, macht alle alten Links ungültig.
+
+Die Secrets gehören zu Supabase, nicht zu Vercel. Bei Vercel stehen nur die drei `VITE_`-Werte aus `.env.example`.
+
+### Weitere Secrets der gemeinsamen Prüfung
+
+Alle KI-Functions laufen über `_shared/http.ts`: Login, Freigabe, Tageslimit. Zwei Secrets sind dort optional:
+
+```bash
+# Höchstbetrag je Person in 24 Stunden, in US-Dollar. Vorgabe 1. Admins sind ausgenommen. 0 schaltet das Limit ab.
+# supabase secrets set KI_TAGESLIMIT_USD=1
+# Nur diese Herkunft darf die Functions aus dem Browser aufrufen. Vorgabe: jede (*).
+# supabase secrets set ERLAUBTE_HERKUNFT=https://bewerbungsmaschine.vercel.app
+```
+
+Wer `ERLAUBTE_HERKUNFT` setzt, sperrt damit auch `http://localhost:5173` aus.
 
 ## Sicherheit
 

@@ -19,21 +19,15 @@ export function VorlagenAuswahl({
   return (
     <fieldset>
       <legend className="sr-only">Format wählen</legend>
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <p className="text-xs font-medium tracking-[0.16em] text-petrol uppercase">Schritt 2</p>
-          <h2 className="mt-1 font-titel text-2xl text-tinte">Format wählen</h2>
-        </div>
-        <p className="max-w-sm text-sm text-gray-600">Fünf Gestaltungen. Eine anklicken, darunter liegt das ganze Blatt.</p>
-      </div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <h2 className="mb-3 font-titel text-2xl text-tinte">Gestaltung</h2>
+      <div className="grid grid-cols-2 gap-2 min-[450px]:grid-cols-3 sm:grid-cols-5 lg:grid-cols-3 xl:grid-cols-5">
         {LEBENSLAUF_VORLAGEN.map((vorlage) => {
           const aktiv = wert === vorlage
           return (
             <label
               key={vorlage}
-              className={`group cursor-pointer overflow-hidden rounded-2xl border bg-white text-sm shadow-sm transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-petrol ${
-                aktiv ? 'border-petrol ring-2 ring-petrol/25' : 'border-gray-200 hover:-translate-y-0.5 hover:border-petrol/40 hover:shadow-md'
+              className={`min-w-0 cursor-pointer overflow-hidden rounded-md border bg-white text-sm transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-petrol ${
+                aktiv ? 'border-petrol ring-2 ring-petrol/25' : 'border-gray-200 hover:border-petrol'
               } ${gesperrt ? 'cursor-not-allowed opacity-60' : ''}`}
             >
               <input
@@ -45,7 +39,7 @@ export function VorlagenAuswahl({
                 onChange={() => onWahl(vorlage)}
                 className="sr-only"
               />
-              <div className="cv-karte-vorschau" aria-hidden="true">
+              <div className="cv-karte-vorschau cv-miniatur" aria-hidden="true">
                 <LebenslaufBlatt
                   name={BEISPIEL_NAME}
                   kontakt={BEISPIEL_KONTAKT}
@@ -53,13 +47,14 @@ export function VorlagenAuswahl({
                   fotoUrl={fotoUrl}
                 />
               </div>
-              <span className="block px-3 pt-2 font-medium text-tinte">{VORLAGEN[vorlage].name}</span>
-              <span className="block px-3 pb-3 text-xs leading-snug text-gray-600">{VORLAGEN[vorlage].beschreibung}</span>
-              {aktiv && <span className="mb-3 ml-3 inline-block rounded-full bg-petrol px-2 py-0.5 text-[11px] font-medium text-white">Gewählt</span>}
+              <span className={`block px-1 py-2 text-center text-xs font-medium ${aktiv ? 'bg-petrol text-white' : 'text-tinte'}`}>
+                {VORLAGEN[vorlage].name}
+              </span>
             </label>
           )
         })}
       </div>
+      <p className="mt-2 text-sm text-gray-600">{VORLAGEN[wert].beschreibung}</p>
     </fieldset>
   )
 }

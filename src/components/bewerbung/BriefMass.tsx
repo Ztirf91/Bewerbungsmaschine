@@ -4,11 +4,11 @@ import { briefStil } from '../../lib/briefGestaltung'
 import type { BriefUnterschrift } from './briefRahmen'
 
 /**
- * Unsichtbare Druckfassung des Briefs, nur zum Messen: gleiche Klassen wie das PDF (index.css, „Brief“),
+ * A4-Vorschau des Briefs, auch ausgeblendet zum Messen: gleiche Klassen wie das PDF (index.css, „Brief“),
  * also derselbe Umbruch mit Silbentrennung. Meldet, ob der Text in die Fußzeile läuft.
  * Das sichtbare Blatt im Editor kann das nicht selbst messen, weil Eingabefelder keine Silben trennen.
  */
-export function BriefMass({ brief, unterschrift, onZuLang }: { brief: Brief; unterschrift: BriefUnterschrift | null; onZuLang: (zuLang: boolean) => void }) {
+export function BriefMass({ sichtbar, brief, unterschrift, onZuLang }: { sichtbar: boolean; brief: Brief; unterschrift: BriefUnterschrift | null; onZuLang: (zuLang: boolean) => void }) {
   const text = useRef<HTMLDivElement>(null)
   const fuss = useRef<HTMLElement>(null)
 
@@ -24,8 +24,8 @@ export function BriefMass({ brief, unterschrift, onZuLang }: { brief: Brief; unt
   }, [onZuLang])
 
   return (
-    <div aria-hidden="true" style={{ position: 'absolute', left: '-300mm', top: 0, visibility: 'hidden', pointerEvents: 'none' }}>
-      <article className="brief-blatt" lang="de" style={{ margin: 0, boxShadow: 'none', ...briefStil(brief.gestaltung) }}>
+    <div aria-hidden={!sichtbar} className={sichtbar ? 'brief-vorschau' : 'brief-messung'}>
+      <article className="brief-blatt" lang="de" style={briefStil(brief.gestaltung)}>
         <div ref={text}>
           <p className="brief-datum">{brief.datum}</p>
           <p className="brief-betreff">{brief.betreff}</p>
@@ -35,7 +35,7 @@ export function BriefMass({ brief, unterschrift, onZuLang }: { brief: Brief; unt
           ))}
           <p>{brief.schlusssatz}</p>
           <p className="brief-gruss">{brief.grussformel}</p>
-          {unterschrift && <div className="brief-unterschrift" style={{ width: `${unterschrift.breiteCm}cm`, height: `${unterschrift.hoeheCm}cm` }} />}
+          {unterschrift && <img alt="Deine Unterschrift" src={unterschrift.url} className="brief-unterschrift" style={{ width: `${unterschrift.breiteCm}cm`, height: `${unterschrift.hoeheCm}cm` }} />}
           <p className={unterschrift ? 'brief-name brief-name-mit-unterschrift' : 'brief-name'} style={{ marginBottom: 0 }}>
             {brief.name}
           </p>
