@@ -44,7 +44,7 @@ export function WarteAufFreigabePage() {
           </p>
         )}
         {zugang?.email && (
-          <p className="rounded-md bg-petrol-hell px-3 py-2 text-sm text-gray-800">
+          <p className="angemeldet-als">
             Angemeldet als <span className="font-medium">{zugang.email}</span>
           </p>
         )}
@@ -61,7 +61,7 @@ export function WarteAufFreigabePage() {
         <button
           type="button"
           onClick={() => void abmelden()}
-          className="w-full rounded-md border border-gray-300 px-4 py-2 hover:bg-white/10"
+          className="nebenaktion"
         >
           Abmelden
         </button>

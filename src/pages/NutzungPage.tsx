@@ -54,7 +54,9 @@ function zahl(wert: number) {
 }
 
 function geld(usd: number) {
-  return usd.toLocaleString('de-DE', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 4 })
+  // Kleine Beträge immer mit drei Nachkommastellen, damit die Spalte gleichmäßig steht (0,060 $ statt 0,06 $).
+  const stellen = usd < 1 ? 3 : 2
+  return usd.toLocaleString('de-DE', { style: 'currency', currency: 'USD', minimumFractionDigits: stellen, maximumFractionDigits: stellen })
 }
 
 function pfadName(pfad: string) {

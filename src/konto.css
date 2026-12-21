@@ -41,6 +41,23 @@
 }
 
 .kontowechsel[hidden] {display: none}
+.angemeldet-als {
+  padding: .75rem .875rem;
+  font-size: .9375rem;
+  color: var(--foreground-muted);
+  background: var(--surface);
+  border-left: 3px solid var(--brass);
+  border-radius: var(--radius-md);
+}
+.angemeldet-als span {color: var(--foreground)}
+.konto .nebenaktion {
+  width: 100%;
+  min-height: 48px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  font-weight: 550;
+}
+.konto .nebenaktion:hover {border-color: var(--foreground-muted); background: var(--surface)}
 .konto .marke {overflow-wrap: normal}
 @media (max-width: 24rem) {
   .startkopf a:not(.marke) svg {display: none}

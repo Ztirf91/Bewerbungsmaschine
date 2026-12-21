@@ -117,14 +117,20 @@
 .anmelden {padding-inline: 1.25rem; border: 1px solid #ffffff59; border-radius: var(--radius-lg)}
 .anmelden:hover {border-color: currentColor}
 .einstieg {overflow: clip}
+/* Erst die Maschine, dann der Slogan. Sie ist so hoch begrenzt, dass der Slogan noch in den ersten Blick passt. */
 .auftakt {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  grid-template-columns: 49% 51%;
-  padding-block: clamp(5rem, 8.5vw, 9rem);
+  text-align: center;
+  padding-block: clamp(1.25rem, 2vw, 1.75rem) clamp(3.5rem, 7vw, 6.5rem);
 }
-.botschaft {grid-area: 1/1; position: relative}
-.buehne {grid-area: 1/2; width: 109%; margin-left: -3%; position: relative}
+.botschaft {position: relative}
+.buehne {width: min(100%, 46rem, 41vh * 1.5); margin-bottom: 1rem; position: relative}
+.botschaft .rubrik {display: none}
+.botschaft h1 {margin-top: 0; font-size: clamp(2rem, 4.6vw, 4.25rem)}
+.botschaft .vorspann {margin-inline: auto; max-width: 54ch}
+.botschaft .aktionen {justify-content: center}
 .buehne::before, .buehne::after {
   content: "";
   position: absolute;
@@ -206,19 +212,15 @@
 .zugang .aktionen {color: var(--foreground)}
 footer.startkopf {border-top: 1px solid var(--border); border-bottom: 0}
 @media (max-width: 60rem) {
-  .buehne { margin-left: 0 }
-  .botschaft .aktionen {flex-direction: column; align-items: start}
   .rundgang, .zugang {gap: 2rem}
   .aktionen {gap: .5rem 1.25rem}
-  .auftakt {padding-block: 4rem}
 }
 @media (max-width: 49rem) {
-  .auftakt {display: flex; flex-direction: column; padding-block: 1.5rem 3rem; text-align: center}
-  .buehne {width: min(100%, 24rem); margin: 0 auto 1.25rem}
-  .botschaft .rubrik {display: none}
-  .botschaft h1 {margin-top: 0; font-size: clamp(2rem, 10.4vw, 3.75rem)}
-  .vorspann {margin: 1rem auto 0}
-  .botschaft .aktionen {align-items: center; flex-direction: row; justify-content: center; margin-top: 1.5rem}
+  .auftakt {padding-block: 1.5rem 3rem}
+  .buehne {margin-bottom: 1.25rem}
+  .einstieg .botschaft h1 {margin-top: .75rem; font-size: clamp(2rem, 10.4vw, 3.75rem)}
+  .vorspann {margin-top: 1rem}
+  .botschaft .aktionen {margin-top: 1.5rem}
   .rundgang, .zugang {grid-template-columns: 1fr}
   .rundgang {margin-top: 1.75rem}
   .rundgang [role=group] {display: grid; grid-template-columns: repeat(2, 1fr); gap: .5rem}

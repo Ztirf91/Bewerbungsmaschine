@@ -34,15 +34,37 @@
 .steuerung .suchen {border: 1px solid var(--border); margin-block: 2rem 1.5rem}
 .suchen kbd {font: 500 .8125rem var(--font-sans); color: var(--foreground-subtle); margin-left: auto}
 .bereiche {display: flex; flex-direction: column; flex: 1; gap: .25rem}
-.bereiche > :nth-last-child(3) {margin-top: auto}
-.bereiche > :nth-last-child(4) {margin-bottom: 1.5rem}
+.bereiche > :nth-last-child(2) {margin-top: auto}
+.bereiche > :nth-last-child(3) {margin-bottom: 1.5rem}
 .bereiche > :hover, .steuerung button:hover, .fenster header button:hover {background: var(--surface-raised); color: var(--foreground)}
 .bereiche .active, .bereiche .zugeordnet {background: var(--surface-raised); color: var(--accent-hover); box-shadow: inset 3px 0 var(--accent)}
 .menue {display: none}
 .aktivitaet button {color: var(--accent-hover); font-size: .875rem; padding: .75rem}
+.spalte {display: flex; flex-direction: column; align-self: stretch; min-width: 0}
+/* Die Maschine über jeder Seite. Höchstens 44 % der Bildschirmhöhe, damit der Anfang der Seite im ersten Blick bleibt. */
+.maschinenband {
+  padding: 1.25rem 1.5rem .5rem;
+  background: radial-gradient(ellipse 60% 75% at 50% 55%, #2c394b 0%, #1a2331 45%, transparent 75%);
+}
+.maschinenband > div {width: min(100%, 44vh * 1.5); margin-inline: auto}
+.maschinenband figcaption {margin-top: 0; padding-bottom: .5rem}
+.maschine-schwebt {
+  position: fixed;
+  right: 1rem;
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  z-index: 40;
+  width: min(20rem, 100vw - 2rem);
+  padding: .75rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: .75rem;
+  box-shadow: var(--lift);
+  animation: befehlsleiste-ein var(--reveal) var(--ease-weich);
+}
 .arbeitsflaeche {
-  align-self: stretch;
+  flex: 1;
   min-width: 0;
+  border-radius: 1.25rem 1.25rem 0 0;
   background: var(--paper);
   padding: clamp(2rem, 3.75vw, 4rem) clamp(1.25rem, 4vw, 4.5rem) 5rem;
   overflow-wrap: anywhere;
@@ -84,10 +106,10 @@
   .menue {display: flex}
   .aktivitaet:not(:empty) {width: 100%}
   .aktivitaet button {padding: .25rem; text-align: left}
-  .arbeitsflaeche {min-height: calc(100dvh - 60px)}
+  .maschinenband {padding: .75rem 1rem .25rem}
 }
 @media (max-width: 40rem) {
-  .arbeitsraum .arbeitsflaeche {padding: 1.75rem 1rem 4rem}
+  .arbeitsraum .arbeitsflaeche {padding: 1.75rem 1rem 4rem; border-radius: 1rem 1rem 0 0}
   .steuerung .marke {font-size: 1.0625rem; gap: .375rem}
   .steuerung .marke img {width: 26px}
   .steuerung .suchen, .menue {padding-inline: .625rem; min-width: 44px}
@@ -123,8 +145,8 @@ html:has(dialog[open]) {overflow: hidden}
 .fenster header {display: flex; align-items: center; justify-content: space-between; padding: .5rem .75rem .25rem 1.25rem}
 .fenster header h2 {font: 550 1.4rem var(--font-titel); padding-top: .2em}
 .fenster header button {display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--radius-lg)}
-.fenster .bereiche > :nth-last-child(4) {margin-bottom: .5rem}
-.fenster .bereiche > :nth-last-child(3) {border-top: 1px solid var(--border)}
+.fenster .bereiche > :nth-last-child(3) {margin-bottom: .5rem}
+.fenster .bereiche > :nth-last-child(2) {border-top: 1px solid var(--border)}
 .fenster .befehlsleiste-eingabe:focus-visible {outline: 2px solid var(--success); outline-offset: -3px}
 .fenster input::placeholder {color: var(--color-gray-500)}
 .fenster [role=option] {min-height: 44px}

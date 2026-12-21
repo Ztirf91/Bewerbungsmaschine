@@ -286,7 +286,7 @@ export function NeueBewerbungPage() {
   }
 
   return (
-    <form onSubmit={formularAbsenden} className="mx-auto max-w-3xl space-y-6">
+    <form onSubmit={formularAbsenden} className="max-w-3xl space-y-6">
       <div>
         <h1>Neue Bewerbung</h1>
         <p className="mt-2 max-w-prose leading-relaxed text-gray-600">

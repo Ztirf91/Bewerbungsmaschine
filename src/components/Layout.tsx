@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigationType } from 'react-router'
-import { ChartNoAxesColumn, Compass, FileText, ListChecks, LogOut, Menu, MessagesSquare, PenLine, Search, SlidersHorizontal } from 'lucide-react'
+import { ChartNoAxesColumn, Compass, FileText, ListChecks, LogOut, Menu, MessagesSquare, PenLine, Search } from 'lucide-react'
 import { abmelden } from '../lib/supabase'
 import { useMaschine } from '../maschine/maschine'
 import { MaschinenPanel } from '../maschine/MaschinenPanel'
@@ -20,7 +20,40 @@ const bereiche = [
   { to: '/nutzung', label: 'Nutzung', icon: ChartNoAxesColumn },
 ]
 
-type Fenster = 'menü' | 'suche' | 'maschine' | null
+type Fenster = 'menü' | 'suche' | null
+
+function nachOben() {
+  const ruhig = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  window.scrollTo({ top: 0, behavior: ruhig ? 'auto' : 'smooth' })
+}
+
+/**
+ * Die Maschine steht auf jeder Seite über dem Inhalt. Ist sie aus dem Bild gescrollt und die KI arbeitet,
+ * erscheint sie zusätzlich als schwebende Karte unten rechts, damit man sie arbeiten sieht.
+ */
+function MaschinenBereich() {
+  const { arbeitet } = useMaschine()
+  const bereich = useRef<HTMLElement>(null)
+  const [verdeckt, setVerdeckt] = useState(false)
+
+  useEffect(() => {
+    const element = bereich.current
+    if (!element) return
+    // Oben 64 px abgezogen: Auf schmalen Bildschirmen verdeckt die klebende Kopfleiste diesen Streifen.
+    const beobachter = new IntersectionObserver(([eintrag]) => setVerdeckt(!eintrag!.isIntersecting), { rootMargin: '-64px 0px 0px 0px' })
+    beobachter.observe(element)
+    return () => beobachter.disconnect()
+  }, [])
+
+  return (
+    <>
+      <section ref={bereich} className="maschinenband" aria-label="Die Bewerbungsmaschine">
+        <div><MaschinenPanel /></div>
+      </section>
+      {arbeitet && verdeckt && <div className="maschine-schwebt"><MaschinenPanel klein /></div>}
+    </>
+  )
+}
 
 function Arbeitsplatz() {
   const { pathname, hash } = useLocation()
@@ -62,7 +95,6 @@ function Arbeitsplatz() {
           <Icon size={19} />{label}
         </NavLink>
       ))}
-      <button type="button" onClick={() => setFenster('maschine')}><SlidersHorizontal size={19} />Maschine &amp; Ton</button>
       <button type="button" onClick={() => void abmelden()}><LogOut size={19} />Abmelden</button>
     </nav>
   )
@@ -77,16 +109,18 @@ function Arbeitsplatz() {
         <button className="menue" type="button" aria-label="Menü öffnen" onClick={() => setFenster('menü')}><Menu size={22} /></button>
         {links}
         <div role="status" className="aktivitaet">{arbeitet &&
-          <button onClick={() => setFenster('maschine')}>{status || 'Die Maschine arbeitet …'}</button>}
+          <button type="button" onClick={nachOben} title="Nach oben zur Maschine">{status || 'Die Maschine arbeitet …'}</button>}
         </div>
       </header>
-      <main id="inhalt" ref={fokus} tabIndex={-1} className="arbeitsflaeche">
-        <div key={pathname} className="seite-ein">
-          <Suspense fallback={<Ladehinweis text="Seite wird geladen …" />}><Outlet /></Suspense>
-        </div>
-      </main>
+      <div className="spalte">
+        <MaschinenBereich />
+        <main id="inhalt" ref={fokus} tabIndex={-1} className="arbeitsflaeche">
+          <div key={pathname} className="seite-ein">
+            <Suspense fallback={<Ladehinweis text="Seite wird geladen …" />}><Outlet /></Suspense>
+          </div>
+        </main>
+      </div>
       {fenster === 'menü' && <Dialog titel="Navigation" dunkel schliessen={schliessen}>{links}</Dialog>}
-      {fenster === 'maschine' && <Dialog titel="Maschine & Ton" dunkel schliessen={schliessen}><MaschinenPanel /></Dialog>}
       {fenster === 'suche' && <Befehlsleiste onSchliessen={schliessen} />}
     </div>
   )
