@@ -25,7 +25,10 @@ function feldKlasse() {
 
 export function LoginPage() {
   const { session, laedt } = useAuth()
-  const [modus, setModus] = useState<Modus>('anmelden')
+  // Von der Startseite führt „Zugang anfragen“ mit ?modus=registrieren direkt ins richtige Formular.
+  const [modus, setModus] = useState<Modus>(() =>
+    new URLSearchParams(window.location.search).get('modus') === 'registrieren' ? 'registrieren' : 'anmelden',
+  )
   const [email, setEmail] = useState('')
   const [passwort, setPasswort] = useState('')
   const [wiederholung, setWiederholung] = useState('')
@@ -141,7 +144,7 @@ export function LoginPage() {
           : 'Anmelden'
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-6 bg-papier px-4 py-8 text-tinte">
+    <div className="flex min-h-screen flex-col items-center justify-center gap-6 werkstatt px-4 py-8">
       <div className="text-center">
         <h1 className="font-titel text-3xl font-bold text-petrol-dunkel sm:text-4xl">Die Bewerbungsmaschine</h1>
         <p className="mt-1 font-titel text-lg text-tinte/70 italic">Weniger verbiegen. Besser passen.</p>

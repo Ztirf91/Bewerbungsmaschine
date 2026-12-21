@@ -2,6 +2,7 @@
 // So stehen in beiden Formaten garantiert dieselben Inhalte.
 
 import type { Bewerbung, Profil } from '../types'
+import { briefGestaltung, type BriefGestaltung } from './briefGestaltung'
 
 export interface Brief {
   datum: string
@@ -14,6 +15,8 @@ export interface Brief {
   /** Fußzeile: Name (fett, blau) und darunter eine Kontaktzeile */
   fussName: string
   fussKontakt: string
+  /** Farbe und Schrift, übernommen vom Lebenslauf */
+  gestaltung: BriefGestaltung
 }
 
 /** Heutiges Datum im Briefformat: „8. November 2026“ */
@@ -21,12 +24,19 @@ export function briefDatum(datum = new Date()): string {
   return datum.toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' })
 }
 
+/** Fußzeile des Briefs aus dem Profil: Name und darunter Adresse, Telefon, E-Mail in einer Zeile. */
+export function briefFuss(profil: Profil | null, ersatzName = ''): { fussName: string; fussKontakt: string } {
+  const adresse = [profil?.strasse, profil?.plz_ort].map((x) => x?.trim()).filter(Boolean).join(', ')
+  return {
+    fussName: profil?.vollname?.trim() || ersatzName.trim(),
+    fussKontakt: [adresse, profil?.telefon?.trim(), profil?.kontakt_email?.trim()].filter(Boolean).join('  ·  '),
+  }
+}
+
 /** Baut den Brief. Persönliche Daten kommen immer aus dem Profil der angemeldeten Person. */
 export function baueBrief(bewerbung: Bewerbung, profil: Profil | null): Brief {
   const t = bewerbung.anschreiben_json
-  const name = profil?.vollname?.trim() || t?.absender_name?.trim() || ''
-  const adresse = [profil?.strasse, profil?.plz_ort].map((x) => x?.trim()).filter(Boolean).join(', ')
-  const kontakt = [adresse, profil?.telefon?.trim(), profil?.kontakt_email?.trim()].filter(Boolean).join('  ·  ')
+  const fuss = briefFuss(profil, t?.absender_name ?? '')
 
   return {
     datum: briefDatum(),
@@ -35,9 +45,9 @@ export function baueBrief(bewerbung: Bewerbung, profil: Profil | null): Brief {
     absaetze: (t?.haupttext ?? '').split(/\n\s*\n/).map((a) => a.trim()).filter(Boolean),
     schlusssatz: t?.schlusssatz ?? '',
     grussformel: t?.grussformel || 'Mit freundlichen Grüßen',
-    name: t?.absender_name?.trim() || name,
-    fussName: name,
-    fussKontakt: kontakt,
+    name: t?.absender_name?.trim() || fuss.fussName,
+    ...fuss,
+    gestaltung: briefGestaltung(profil),
   }
 }
 

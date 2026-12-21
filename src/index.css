@@ -20,7 +20,8 @@
 }
 
 body {
-  background-color: var(--color-papier);
+  /* Farbe der Werkstatt, damit beim Überscrollen kein heller Rand aufblitzt. */
+  background-color: #0e1118;
 }
 
 /* ---------- Licht-Ebene der Maschine (MaschinenBild.tsx) ---------- */
@@ -200,8 +201,13 @@ body {
   left: 25mm;
   right: 25mm;
   bottom: 12mm;
+  /* Feine Linie in der Farbe des Lebenslaufs (--brief-akzent), damit Brief und Lebenslauf zusammengehören. */
+  border-top: 0.6pt solid var(--brief-akzent, #1f3864);
+  padding-top: 2.5mm;
   text-align: center;
   font-size: 10pt;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
 }
 
 .brief-fuss p {
@@ -211,12 +217,13 @@ body {
 .brief-fuss .brief-fuss-name {
   font-size: 11pt;
   font-weight: 700;
-  color: #1f3864;
+  color: var(--brief-akzent, #1f3864);
 }
 
 /*
  * Lebenslauf. Grundform = Vorlage „Klassisch“.
  * Die anderen Vorlagen (cv-modern, cv-zweispaltig, cv-elegant, cv-zeitleiste) überschreiben nur, was abweicht.
+ * --cv-akzent: selbst gewählte Hauptfarbe (LebenslaufBlatt setzt sie). Ohne sie gilt die Farbe des Formats.
  * print-color-adjust: Farbflächen (Kopfband, Seitenleiste) sollen auch im PDF erscheinen.
  */
 .cv-blatt {
@@ -274,7 +281,7 @@ body {
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.05;
-  color: #1b365d;
+  color: var(--cv-akzent, #1b365d);
 }
 
 .cv-kontakt {
@@ -299,17 +306,17 @@ body {
 
 .cv-abschnitt h2 {
   margin-bottom: 2.4mm;
-  border-bottom: 0.7pt solid #1b365d;
+  border-bottom: 0.7pt solid var(--cv-akzent, #1b365d);
   padding-bottom: 0.8mm;
   font-size: 11pt;
   font-weight: 700;
   letter-spacing: 0.04em;
-  color: #1b365d;
+  color: var(--cv-akzent, #1b365d);
 }
 
 .cv-klassisch {
   padding-left: 20mm;
-  border-left: 3.2mm solid #1b365d;
+  border-left: 3.2mm solid var(--cv-akzent, #1b365d);
 }
 
 .cv-klassisch .cv-kopf {
@@ -396,7 +403,7 @@ body {
 .cv-modern .cv-kopf {
   margin: 0 -18mm 0;
   padding: 14mm 18mm 9mm;
-  background: #123c3a;
+  background: var(--cv-akzent, #123c3a);
   color: #f4efe6;
 }
 
@@ -424,7 +431,7 @@ body {
   font-size: 9.5pt;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: #1f6f6b;
+  color: var(--cv-akzent, #1f6f6b);
 }
 
 .cv-modern .cv-abschnitt h2::after {
@@ -452,7 +459,7 @@ body {
 
 .cv-seite {
   padding: 16mm 8mm 16mm 10mm;
-  background: #143532;
+  background: var(--cv-akzent, #143532);
   color: #f4efe6;
 }
 
@@ -516,7 +523,7 @@ body {
   font-size: 9.5pt;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: #143532;
+  color: var(--cv-akzent, #143532);
 }
 
 /* Journal: Serifen, mittig, viel Luft */
@@ -538,7 +545,7 @@ body {
   font-size: 28pt;
   font-weight: 400;
   letter-spacing: 0.08em;
-  color: #6b2d3c;
+  color: var(--cv-akzent, #6b2d3c);
 }
 
 .cv-elegant .cv-kontakt {
@@ -549,7 +556,7 @@ body {
 .cv-elegant .cv-foto {
   margin-bottom: 4mm;
   border-radius: 50%;
-  border: 0.8pt solid #6b2d3c;
+  border: 0.8pt solid var(--cv-akzent, #6b2d3c);
 }
 
 .cv-elegant .cv-abschnitt h2 {
@@ -561,7 +568,7 @@ body {
   font-variant: small-caps;
   letter-spacing: 0.18em;
   text-align: center;
-  color: #6b2d3c;
+  color: var(--cv-akzent, #6b2d3c);
 }
 
 .cv-elegant .cv-abschnitt h2::before,
@@ -596,12 +603,12 @@ body {
 
 .cv-zeitleiste .cv-name {
   font-size: 24pt;
-  color: #143532;
+  color: var(--cv-akzent, #143532);
 }
 
 .cv-zeitleiste .cv-kopf {
   padding-bottom: 4mm;
-  border-bottom: 1.6pt solid #1f4e4b;
+  border-bottom: 1.6pt solid var(--cv-akzent, #1f4e4b);
 }
 
 .cv-zeitleiste .cv-abschnitt h2 {
@@ -609,7 +616,7 @@ body {
   font-size: 9.5pt;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: #1f4e4b;
+  color: var(--cv-akzent, #1f4e4b);
 }
 
 .cv-zeitleiste .cv-station {
@@ -626,7 +633,7 @@ body {
   left: 28.8mm;
   width: 2.4mm;
   height: 2.4mm;
-  border: 0.7pt solid #1f4e4b;
+  border: 0.7pt solid var(--cv-akzent, #1f4e4b);
   border-radius: 50%;
   background: #fff;
 }
@@ -649,7 +656,7 @@ body {
   order: -1;
   padding-top: 0.4mm;
   font-weight: 700;
-  color: #1f4e4b;
+  color: var(--cv-akzent, #1f4e4b);
 }
 
 .cv-zeitleiste .cv-inhalt {
@@ -810,11 +817,6 @@ body {
 }
 
 @layer components {
-  /* Weiße Kästen heben sich leicht vom Papier ab. Felder und Knöpfe sind nicht gemeint. */
-  main :is(section, article, li, details, fieldset, form, div, dl, aside).bg-white.border {
-    box-shadow: var(--shadow-xs);
-  }
-
   /* Hauptknöpfe: eine feine Lichtkante oben, ein kurzer Schatten unten. */
   :is(button, a).bg-petrol {
     box-shadow:
@@ -904,4 +906,474 @@ body {
   :where(button):not(:disabled):active {
     transform: none;
   }
+}
+
+/* ---------- Abschnitte statt Kästen ---------- */
+/*
+ * Eine Karte steht für ein einzelnes Ding: einen Stellentreffer, eine Bewerbung, ein Ziel (li, article).
+ * Ein Abschnitt einer Seite (section, fieldset, details) ist keine Karte. Er bekommt eine Überschrift,
+ * Abstand und eine feine Linie nach oben, aber keinen eigenen Kasten. So steht nicht mehr Kasten in Kasten.
+ * Bewusst außerhalb der Ebenen: Diese Regel soll die Kasten-Klassen an den Abschnitten überstimmen.
+ * Ausgenommen sind gestrichelte Hinweisflächen und alles mit farbiger Fläche (kein bg-white).
+ */
+main :is(section, fieldset, details).bg-white.border:not(.border-dashed) {
+  border-width: 1px 0 0;
+  border-style: solid;
+  border-color: rgb(22 32 31 / 0.1);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  padding: 1.5rem 0 0;
+  min-width: 0;
+}
+
+/* Der erste Abschnitt einer Spalte braucht keine Linie über sich. */
+main :is(section, fieldset, details).bg-white.border:not(.border-dashed):first-child {
+  border-top-width: 0;
+  padding-top: 0;
+}
+
+main fieldset.bg-white.border > legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 0.75rem;
+  padding: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+/* Nach der schwebenden Legende wieder in den normalen Fluss. */
+main fieldset.bg-white.border > legend + * {
+  clear: both;
+}
+
+/* ---------- Schreibtisch: das Anschreiben als Blatt, auf dem man schreibt ---------- */
+.schreibtisch {
+  border-radius: 1rem;
+  padding: clamp(0.75rem, 2.5vw, 1.75rem);
+  background:
+    radial-gradient(ellipse at 20% 0%, rgb(255 255 255 / 0.55), transparent 55%),
+    linear-gradient(180deg, #ecdfcb 0%, #e0cfb6 100%);
+  box-shadow: inset 0 0 0 1px rgb(22 32 31 / 0.07);
+}
+
+.blatt {
+  margin: 0 auto;
+  max-width: 46rem;
+  border: 0;
+  border-radius: 2px;
+  padding: clamp(1.25rem, 5vw, 3.5rem) clamp(1.25rem, 5vw, 3.75rem);
+  background: #fff;
+  color: #151515;
+  font-family: Calibri, Carlito, Arial, sans-serif;
+  font-size: 1.04rem;
+  line-height: 1.5;
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.1),
+    0 14px 30px -12px rgb(70 45 20 / 0.4);
+}
+
+/* Felder auf dem Blatt sehen aus wie Text. Erst beim Darüberfahren und Schreiben zeigt sich, dass man tippen kann. */
+.blatt .blatt-feld {
+  display: block;
+  box-sizing: content-box;
+  width: 100%;
+  margin: 0 -0.4rem;
+  border: 0;
+  border-radius: 0.3rem;
+  padding: 0.15rem 0.4rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  resize: none;
+  field-sizing: content;
+  min-height: 1.5em;
+  transition: background-color 150ms var(--ease-weich);
+}
+
+.blatt textarea.blatt-feld {
+  min-height: 3em;
+}
+
+.blatt .blatt-feld:hover {
+  background: rgb(31 111 107 / 0.05);
+}
+
+.blatt .blatt-feld:focus-visible {
+  outline: none;
+  box-shadow: none;
+  background: rgb(31 111 107 / 0.09);
+}
+
+.blatt-absatz {
+  position: relative;
+  margin: 0.35rem -0.9rem;
+  border-left: 3px solid transparent;
+  border-radius: 0.25rem;
+  padding: 0.15rem 0.9rem 0.25rem;
+  transition:
+    background-color 180ms var(--ease-weich),
+    border-color 180ms var(--ease-weich);
+}
+
+.blatt-absatz[data-zustand='fokus'] {
+  border-left-color: var(--color-orange);
+  background: rgb(232 121 43 / 0.1);
+}
+
+.blatt-absatz[data-zustand='markiert'] {
+  border-left-color: var(--color-petrol);
+  background: rgb(227 240 238 / 0.7);
+}
+
+.blatt-absatz[data-zustand='neu'] {
+  border-left-color: #4ade80;
+}
+
+.blatt-absatz[data-zustand='arbeitet'] {
+  border-left-color: var(--color-petrol-mittel);
+  background: var(--color-petrol-hell);
+  opacity: 0.7;
+}
+
+/* Kleine Zeile über jedem Absatz: Nummer, Kerngedanke und der Knopf zum Überarbeiten. Ruhig, bis man hinsieht. */
+.blatt-rand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  color: #6b7280;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.72rem;
+  line-height: 1.6;
+  opacity: 0.55;
+  transition: opacity 150ms var(--ease-weich);
+}
+
+.blatt-absatz:hover .blatt-rand,
+.blatt-absatz:focus-within .blatt-rand,
+.blatt-absatz:not([data-zustand='ruhe']) .blatt-rand {
+  opacity: 1;
+}
+
+.blatt-zettel {
+  margin-top: 0.4rem;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Notizen am Rand des Blatts */
+.randnotiz {
+  display: block;
+  border-left: 3px solid var(--color-petrol-rand);
+  border-radius: 0.375rem;
+  padding: 0.5rem 0.65rem;
+  background: rgb(255 255 255 / 0.72);
+  transition:
+    background-color 180ms var(--ease-weich),
+    border-color 180ms var(--ease-weich),
+    transform 180ms var(--ease-weich);
+}
+
+.randnotiz[data-zustand='belegt'] {
+  border-left-color: #16a34a;
+}
+
+.randnotiz[data-zustand='fokus'] {
+  border-left-color: var(--color-orange);
+  background: #fff;
+  transform: translateX(-4px);
+}
+
+.randnotiz[data-zustand='fehlt'] {
+  border-left-color: #d97706;
+  background: #fffbeb;
+  color: #78350f;
+}
+
+button.randnotiz:hover {
+  background: #fff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .randnotiz[data-zustand='fokus'] {
+    transform: none;
+  }
+}
+
+/* ---------- Abgeschickt: zwei Blätter gleiten in die Mappe (läuft einmal) ---------- */
+.mappe {
+  position: relative;
+  flex: none;
+  width: 3.5rem;
+  height: 3.75rem;
+}
+
+.mappe-blatt {
+  position: absolute;
+  left: 0.55rem;
+  top: 0;
+  width: 2.4rem;
+  height: 3rem;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+  animation: mappe-blatt 900ms var(--ease-weich) both;
+}
+
+.mappe-blatt-zwei {
+  left: 0.8rem;
+  animation-delay: 160ms;
+}
+
+.mappe-deckel {
+  position: absolute;
+  inset: 1.35rem 0 0;
+  border-radius: 0.3rem 0.3rem 0.4rem 0.4rem;
+  background: linear-gradient(180deg, var(--color-petrol-mittel), var(--color-petrol-dunkel));
+  box-shadow: 0 2px 6px rgb(22 84 81 / 0.4);
+}
+
+@keyframes mappe-blatt {
+  from { transform: translateY(-1.6rem) rotate(-6deg); opacity: 0; }
+  40% { opacity: 1; }
+  to { transform: translateY(1.1rem) rotate(0deg); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mappe-blatt {
+    animation: none;
+    transform: translateY(1.1rem);
+  }
+}
+
+/* ---------- Befehlsleiste (Strg+K) ---------- */
+.befehlsleiste {
+  animation: befehlsleiste-ein 160ms var(--ease-weich) backwards;
+}
+
+.befehlsleiste .befehlsleiste-eingabe:focus-visible {
+  outline: none;
+  box-shadow: none;
+  border-color: var(--color-petrol-rand);
+}
+
+@keyframes befehlsleiste-ein {
+  from { opacity: 0; transform: translateY(-8px) scale(0.98); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .befehlsleiste {
+    animation: none;
+  }
+}
+
+/* Die große Maschine als schwebende Karte, solange die KI arbeitet (Arbeitsseiten). */
+.maschine-schwebt {
+  animation: maschine-schwebt-ein 260ms var(--ease-weich) backwards;
+}
+
+@keyframes maschine-schwebt-ein {
+  from { opacity: 0; transform: translateY(16px) scale(0.96); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .maschine-schwebt {
+    animation: none;
+  }
+}
+
+/* ---------- Werkstatt bei Nacht: dunkler Seitenhintergrund, die Maschine leuchtet ---------- */
+/*
+ * .werkstatt ist der Rahmen jeder Seite. Text darin ist hell: Die beiden Farb-Variablen werden hier
+ * umgestellt, damit Klassen wie text-tinte und text-petrol-dunkel im Rahmen von selbst hell werden.
+ * Auf jeder weißen Fläche (Arbeitsfläche, Karten, Dialoge) gelten wieder die dunklen Werte.
+ */
+.werkstatt {
+  --color-tinte: #f6ead6;
+  --color-petrol-dunkel: #f6ead6;
+  /* Tinte: fast schwarzes Blau. Der Grund bringt keine eigene Farbe mit, die Maschine ist das einzig Farbige. */
+  background-color: #0e1118;
+  background-image: radial-gradient(ellipse 95% 75% at 50% 0%, #343c50 0%, #1b202c 46%, #0e1118 100%);
+  background-attachment: fixed;
+  color: #f6ead6;
+}
+
+@layer base {
+  .werkstatt :is(.arbeitsflaeche, .bg-white, [role='dialog']) {
+    --color-tinte: #16201f;
+    --color-petrol-dunkel: #165451;
+    color: #16201f;
+  }
+}
+
+/* Die Arbeitsfläche: warmes Papierweiß, das sich klar vom Dunkel abhebt. */
+.arbeitsflaeche {
+  background: #fffdf8;
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 0.6) inset,
+    0 30px 60px -24px rgb(0 0 0 / 0.65);
+}
+
+/* Schein hinter der Maschine. Kräftiger, solange die KI arbeitet. */
+.m-schein {
+  position: absolute;
+  inset: 6% 4% 10%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 48%, rgb(255 205 130 / 0.4) 0%, rgb(232 121 43 / 0.15) 42%, transparent 70%);
+  filter: blur(22px);
+  transition: opacity 600ms var(--ease-weich);
+  opacity: 0.8;
+}
+
+.m-schein-stark {
+  opacity: 1;
+  background: radial-gradient(ellipse at 50% 48%, rgb(255 214 150 / 0.6) 0%, rgb(232 121 43 / 0.25) 45%, transparent 72%);
+}
+
+/* Die kleine Maschine in der Kopfleiste. Sie erscheint, sobald die große aus dem Bild gescrollt ist. */
+.kopf-maschine {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.6rem;
+  max-width: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    max-width 280ms var(--ease-weich),
+    opacity 280ms var(--ease-weich);
+}
+
+.kopf-maschine-da {
+  max-width: 20rem;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.kopf-maschine img {
+  position: relative;
+  width: 4.125rem;
+  max-width: none;
+  height: 2.75rem;
+}
+
+.kopf-maschine::before {
+  position: absolute;
+  top: 12%;
+  left: 0.4rem;
+  width: 3.3rem;
+  height: 76%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgb(255 205 130 / 0.5), transparent 70%);
+  filter: blur(7px);
+  content: '';
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kopf-maschine {
+    transition: none;
+  }
+}
+
+/* ---------- Das Blatt im Editor mit den echten Maßen des PDFs ---------- */
+/*
+ * Gleiche Maße, Schrift und Abstände wie .brief-blatt (die Druckfassung). So sieht man beim Schreiben den Brief,
+ * wie er verschickt wird. Die Hilfen (Absatznummer, Überarbeiten) erscheinen erst, wenn man auf einem Absatz ist.
+ * Unterschied zum PDF: Eingabefelder trennen keine Silben, einzelne Zeilen können deshalb anders umbrechen.
+ */
+.blatt.blatt-echt {
+  position: relative;
+  box-sizing: border-box;
+  width: 210mm;
+  max-width: none;
+  min-width: 0;
+  min-height: 297mm;
+  margin: 0;
+  padding: 25mm 25mm 30mm;
+  color: #000;
+  font-size: 11pt;
+  line-height: 1.15;
+  text-align: justify;
+}
+
+.blatt-echt .blatt-datum {
+  margin: 0 0 11pt;
+  text-align: right;
+}
+
+.blatt-echt .blatt-feld {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 0;
+  margin: 0;
+  border-radius: 2px;
+  padding: 0;
+  line-height: inherit;
+  text-align: inherit;
+}
+
+.blatt-echt textarea.blatt-feld {
+  min-height: 0;
+}
+
+/* Die Fläche zum Anfassen ragt als Schatten über den Text hinaus, ohne den Satz zu verschieben. */
+.blatt-echt .blatt-feld:hover {
+  box-shadow: 0 0 0 0.35rem rgb(31 111 107 / 0.05);
+}
+
+.blatt-echt .blatt-feld:focus-visible {
+  box-shadow: 0 0 0 0.35rem rgb(31 111 107 / 0.09);
+}
+
+.blatt-echt .blatt-betreff {
+  margin-top: 30mm;
+  margin-bottom: 11pt;
+  font-weight: 700;
+  text-align: left;
+}
+
+.blatt-echt .blatt-zeile {
+  margin-bottom: 11pt;
+}
+
+.blatt-echt .blatt-name {
+  margin-top: 16mm;
+}
+
+.blatt-echt .blatt-unterschrift {
+  display: block;
+  margin-top: 1.5mm;
+}
+
+.blatt-echt .blatt-name-mit-unterschrift {
+  margin-top: 1mm;
+}
+
+.blatt-echt .blatt-absatz {
+  margin: 0 -0.9rem 11pt;
+  padding: 0 0.9rem 0 calc(0.9rem - 3px);
+}
+
+/* Die Hilfszeile schwebt im Abstand über dem Absatz und nimmt keinen Platz ein. Sichtbar erst auf dem Absatz. */
+.blatt-echt .blatt-rand {
+  position: absolute;
+  right: 0.9rem;
+  bottom: 100%;
+  left: 0.9rem;
+  z-index: 1;
+  border-radius: 0.25rem;
+  background: rgb(255 255 255 / 0.94);
+  opacity: 0;
+  text-align: left;
+}
+
+.blatt-echt .blatt-zettel {
+  margin: 0.4rem 0 0.2rem;
+  text-align: left;
+}
+
+.blatt-echt .brief-fuss p {
+  white-space: normal;
 }

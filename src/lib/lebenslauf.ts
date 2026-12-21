@@ -57,6 +57,29 @@ function alsAusbildung(wert: unknown): LebenslaufAusbildung | null {
 
 export const PROFIL_MAX = 380
 
+/** Nur #rrggbb gilt als Farbe. Alles andere wird verworfen, weil der Wert in CSS und in die Word-Datei wandert. */
+function alsFarbe(wert: unknown): string | undefined {
+  return typeof wert === 'string' && /^#[0-9a-f]{6}$/i.test(wert) ? wert.toLowerCase() : undefined
+}
+
+/** Setzt oder entfernt die selbst gewählte Farbe. */
+export function mitFarbe(dokument: LebenslaufDokument, farbe: string | undefined): LebenslaufDokument {
+  const neu = { ...dokument }
+  delete neu.farbe
+  if (farbe) neu.farbe = farbe
+  return neu
+}
+
+/** Kontrast einer Farbe zu weißer Schrift (WCAG). Ab 4,5 ist kleine weiße Schrift darauf gut lesbar. */
+export function kontrastZuWeiss(farbe: string): number {
+  const kanal = (stelle: number) => {
+    const wert = parseInt(farbe.slice(stelle, stelle + 2), 16) / 255
+    return wert <= 0.03928 ? wert / 12.92 : ((wert + 0.055) / 1.055) ** 2.4
+  }
+  const helligkeit = 0.2126 * kanal(1) + 0.7152 * kanal(3) + 0.0722 * kanal(5)
+  return 1.05 / (helligkeit + 0.05)
+}
+
 function alsVorlage(wert: unknown): LebenslaufVorlage {
   return LEBENSLAUF_VORLAGEN.find((vorlage) => vorlage === wert) ?? 'klassisch'
 }
@@ -79,7 +102,9 @@ export function alsLebenslauf(wert: unknown): LebenslaufDokument | null {
   const stationen = Array.isArray(roh.stationen) ? roh.stationen.map(alsStation).filter((s) => s !== null) : []
   const ausbildung = Array.isArray(roh.ausbildung) ? roh.ausbildung.map(alsAusbildung).filter((s) => s !== null) : []
   if (stationen.length === 0 && ausbildung.length === 0) return null
+  const farbe = alsFarbe(roh.farbe)
   return {
+    ...(farbe ? { farbe } : {}),
     kurzprofil: kurzerAbsatz(feld(roh, 'kurzprofil', 2000)),
     stationen: stationen.slice(0, 8),
     ausbildung: ausbildung.slice(0, 6),

@@ -8,6 +8,7 @@ import { feld, knopf, knopfLeise } from './klassen'
 import { pfadStand, pruefGrund } from './pfade'
 import { EtappenListe } from './EtappenListe'
 import { Bahn } from './Sternkarte'
+import { Zukunftspruefung } from './Zukunftspruefung'
 
 const ENTSCHEIDUNG_TEXT: Record<PfadEntscheidung, { knopf: string; war: string }> = {
   weiter: { knopf: 'Weiter so', war: 'Weiter so' },
@@ -37,6 +38,9 @@ interface Props {
   /** Für welchen Pfad die KI gerade arbeitet. */
   kiFuer: string | null
   gesperrt: boolean
+  /** Bestätigte Stärken und Erfahrung der Person, für die Zukunftsprüfung. */
+  staerken: string[]
+  erfahrung: string
 }
 
 /**
@@ -155,6 +159,8 @@ function PfadKarte({
   speichert,
   kiFuer,
   gesperrt,
+  staerken,
+  erfahrung,
 }: KarteProps) {
   const [profiltext, setProfiltext] = useState(idee.profiltext)
   const [schreibtProfil, setSchreibtProfil] = useState(false)
@@ -257,6 +263,8 @@ function PfadKarte({
         entwickelt={kiArbeitet && !pruefungOffen}
         gesperrt={blockiert}
       />
+
+      <Zukunftspruefung idee={idee} staerken={staerken} erfahrung={erfahrung} gesperrt={blockiert} />
 
       <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
         <Zahl name="Bewerbungen" wert={stand.bewerbungen} />

@@ -6,14 +6,12 @@ import { unterschriftGroesse, type UnterschriftBild } from './unterschrift'
 
 // Maße in Word-Einheiten: 1 cm ≈ 567 „twips“; Schriftgröße in halben Punkten (22 = 11 pt).
 const CM = 567
-const SCHRIFT = 'Calibri'
 const GROESSE = 22
-const BLAU = '1F3864'
 const ZEILE = 276 // Zeilenabstand 1,15 (240 = einfach)
 const ABSTAND_NACH = 200 // ≈ eine Leerzeile zwischen Absätzen
 
 export async function erzeugeWord(brief: Brief, unterschrift: UnterschriftBild | null = null): Promise<Blob> {
-  const { AlignmentType, Document, Footer, ImageRun, Packer, Paragraph, TextRun } = await import('docx')
+  const { AlignmentType, BorderStyle, Document, Footer, ImageRun, Packer, Paragraph, TextRun } = await import('docx')
 
   // Ohne Unterschrift: Leerraum zum Unterschreiben von Hand. Mit: das Bild in einer eigenen Zeile.
   const PX_JE_CM = 96 / 2.54 // docx rechnet Bildgrößen in Pixeln bei 96 dpi
@@ -44,11 +42,14 @@ export async function erzeugeWord(brief: Brief, unterschrift: UnterschriftBild |
       children: [new TextRun({ text, bold: extra.fett })],
     })
 
+  // Farbe und Schrift kommen vom Lebenslauf, damit beide Dateien zusammenpassen.
+  const akzent = brief.gestaltung.akzent.replace('#', '').toUpperCase()
   const fusszeile = new Footer({
     children: [
       new Paragraph({
         alignment: AlignmentType.CENTER,
-        children: [new TextRun({ text: brief.fussName, bold: true, color: BLAU })],
+        border: { top: { style: BorderStyle.SINGLE, size: 6, color: akzent, space: 6 } },
+        children: [new TextRun({ text: brief.fussName, bold: true, color: akzent })],
       }),
       new Paragraph({
         alignment: AlignmentType.CENTER,
@@ -60,7 +61,7 @@ export async function erzeugeWord(brief: Brief, unterschrift: UnterschriftBild |
   const dokument = new Document({
     creator: brief.name || 'Bewerbungsmaschine',
     title: brief.betreff,
-    styles: { default: { document: { run: { font: SCHRIFT, size: GROESSE } } } },
+    styles: { default: { document: { run: { font: brief.gestaltung.schrift, size: GROESSE } } } },
     sections: [
       {
         properties: {

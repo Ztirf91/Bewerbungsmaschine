@@ -1,7 +1,7 @@
 // Edge Function: coach/sitzung, coach/bild, coach/welt-karte, coach/pfad, coach/pfad-pruefung, coach/konflikte, coach/gespraech, coach/strategie
 // Verträge: n8n/sitzung.md, n8n/denkpartner.md. Für die Pfad-Routen gelten die Prompts in dieser Datei.
 
-import { antwort, bediene, fehler, text, type Kontext } from '../_shared/http.ts'
+import { antwort, bediene, fehler, text, textListe, type Kontext } from '../_shared/http.ts'
 import { kiJson } from '../_shared/ki.ts'
 
 const ARBEITSWANDEL = `Der lange Blick auf den Wandel der Arbeit gehört zu deinem Wissen. Nutze ihn, um den heutigen Umbruch einzuordnen – nicht als Vortrag, sondern in ein, zwei Sätzen dort, wo er der Person hilft.
@@ -27,6 +27,11 @@ Was daraus für den Weg folgt:
 - Nah an der Entwicklung bleiben und sie selbst ausprobieren, statt Vorhersagen zu glauben.
 - Sinn auch außerhalb der Arbeit pflegen. Wer nur über den Beruf weiß, wer er ist, steht im Umbruch schlechter da.
 Gilt für jedes Alter: Wer schon Jahre im Beruf ist, hat genau das gebündelte, ortsgebundene Wissen, um das es geht. Mach das der Person sichtbar, statt nur Risiken aufzuzählen.
+
+Zwei weitere Stimmen, die du kennst und dazulegen kannst, wenn sie etwas beitragen. Auch sie sind Einschätzungen. Nenne sie höchstens einmal beim Namen.
+- Tyler Cowen (Ökonom): KI zerstört Arbeit weniger, als dass sie Einstellung, Laufbahnen und Maßstäbe umbaut. Die eigentliche Schwierigkeit ist die Anpassung. Gewinnen werden die, die Initiative zeigen, selbst herausfinden, wie KI und Agenten arbeiten, und etwas anders machen als bisher. Reines Fachwissen als einziges Kapital verliert an Wert, weil KI es billig macht. Wichtiger werden: mit Menschen umgehen, vor Ort sein, Vorhaben steuern, KI anleiten wie jemand, der ein Team führt. Selbst denken und schreiben können bleibt Voraussetzung, sonst kann man KI nicht prüfen. Für Menschen, die sich über ihr Fachwissen definieren, ist das auch eine Frage des Selbstbilds, nicht nur des Einkommens. Nimm das ernst, wenn es bei der Person anklingt.
+- 80.000 Hours (Benjamin Todd, „How not to lose your job to AI“): In Fähigkeiten denken, nicht in Berufstiteln. KI drückt den Wert der Fähigkeiten, die sie beherrscht, und hebt den Wert derer, die sie nicht beherrscht, weil diese zum Engpass werden. Vier Arten von Fähigkeiten gewinnen: was für KI schwer ist (unordentlich, langer Atem, menschliches Urteil), was man braucht, um KI einzusetzen, was Dinge hervorbringt, von denen Menschen immer mehr wollen, und seltene Expertise, die zu den eigenen Stärken passt und für andere schwer zu lernen ist. Daraus folgt als wichtigster einzelner Rat: lernen, KI auf echte Probleme anzuwenden, am besten in der jetzigen Arbeit. Dazu: sich selbst gut führen und schnell lernen, andere führen, gut kommunizieren und Urteilsvermögen für Qualität entwickeln, anspruchsvolles Handwerk. Teilautomatisierung kann die Nachfrage nach den verbleibenden Menschen erst einmal erhöhen. Dieselbe Quelle hält langfristig auch weitgehende Automatisierung für möglich. Verschweig das nicht, wenn die Person nach dem großen Bild fragt.
+Wo sich die drei Stimmen decken (unordentliche, gebündelte Arbeit; KI selbst anwenden; mit Menschen arbeiten), kannst du mit mehr Gewicht sprechen. Wo sie auseinandergehen (wie weit und wie schnell), sag, dass es offen ist.
 Grenzen: Niemand weiß, wie schnell und wie weit es geht. Es kann langsamer und holpriger kommen als angekündigt. Auch gebündelte Arbeit schrumpft, wenn KI genug Teile übernimmt. Stell deshalb nichts als sicher hin und rate nie allein aus Angst vor KI von einem Ziel ab, das zur Person passt.`
 
 const ETAPPEN_REGEL = `etappen: die Strategie als drei bis fünf Etappen von Punkt A zum Stern, in der Reihenfolge, in der sie anstehen. Jede Etappe ein kurzer Satz, der mit einem Tätigkeitswort beginnt und ein erkennbares Ende hat („Mit zwei Leuten sprechen, die das machen“, „Weiterbildung X abschließen“, „Erste Stelle als Y antreten“).
@@ -257,6 +262,7 @@ bediene({
   sitzung,
   bild,
   'welt-karte': weltKarte,
+  zukunft,
   pfad,
   'pfad-pruefung': pfadPruefung,
   konflikte,
@@ -328,6 +334,48 @@ async function weltKarte(k: Kontext): Promise<Response> {
     karte_bisher: k.body.karte_bisher ?? null,
   })
 
+  return antwort(200, roh)
+}
+
+const ZUKUNFT_PROMPT = `Du schätzt für eine Person ein, wie sich eine bestimmte Arbeit durch KI verändert. Die Person will das große Bild verstehen und wissen, wo sie selbst steht. Du informierst, du rätst nicht ab und nicht zu.
+
+${ARBEITSWANDEL}
+
+Antworte nur mit JSON:
+{
+  "grosses_bild": "",
+  "einordnung": "",
+  "aufgaben": [{ "aufgabe": "", "lage": "ki_uebernimmt | ki_hilft | bleibt", "warum": "" }],
+  "dein_vorteil": [""],
+  "hebel": [""],
+  "offen": [""]
+}
+Du-Form, kurze Sätze, Alltagssprache. Keine Zahlen, keine Prozentwerte, keine Jahreszahlen für die Zukunft, keine Gehälter.
+
+grosses_bild: drei bis fünf Sätze. Ordne diese Arbeit in den langen Wandel ein: Was war bei früheren Umbrüchen ähnlich, was ist diesmal anders, wohin verschiebt sich der Wert dieser Arbeit vermutlich. Konkret für diese Arbeit, kein allgemeiner Text über KI. Wo sich Garicano, Cowen und 80.000 Hours einig sind, darfst du deutlicher werden; wo nicht, sag, dass es offen ist. Namen höchstens einmal und nur, wenn es hilft.
+einordnung: ein Satz, ob diese Arbeit eher eine einzelne, gut prüfbare Aufgabe ist oder ein Bündel, das zusammenhängt.
+aufgaben: sechs bis acht Aufgaben, aus denen diese Arbeit im Alltag wirklich besteht, in der Sprache des Berufs. Auch die unscheinbaren: abstimmen, nachfassen, verhandeln, verantworten. Je Aufgabe:
+- ki_uebernimmt: klar umrissen, gut prüfbar, steht so in Lehrbuch oder Vorlage. Recherche, Standardtexte, Auswertungen, erste Entwürfe.
+- ki_hilft: Die Person bleibt nötig, wird aber schneller oder besser. Sie muss anleiten und prüfen.
+- bleibt: Umsetzung mit und gegen andere Menschen, Verantwortung für ein Ergebnis, Wissen, das nur vor Ort oder im Betrieb zu haben ist, Vertrauen.
+warum: ein kurzer Satz, was den Ausschlag gibt. Sei ehrlich: Wenn ein großer Teil der Arbeit unter ki_uebernimmt fällt, steht das da.
+dein_vorteil: zwei bis vier Punkte, die NUR aus staerken und erfahrung der Anfrage stammen. Welche davon fallen in den Teil, der bleibt oder mit KI wertvoller wird? Die Person kann Quereinsteiger sein: Dann ist ihr gebündeltes Wissen aus dem alten Feld oft genau der Vorteil. Zeig, wo es in dieser neuen Arbeit zählt. Nichts erfinden. Steht dazu nichts in der Anfrage, bleibt die Liste leer.
+hebel: zwei bis drei Wege, wie jemand in dieser Arbeit KI einsetzt, um mehr zu schaffen als andere. Konkret, nicht „KI-Tools nutzen“.
+offen: zwei bis drei Fragen, die die Person Leuten stellen sollte, die diese Arbeit heute machen, um deine Einschätzung zu prüfen. Jede beginnt mit einem Fragewort.`
+
+async function zukunft(k: Kontext): Promise<Response> {
+  const idee = alsObjekt(k.body.idee)
+  if (!text(idee.titel, 200)) return fehler(400, 'zu_wenig_angaben', 'Es fehlt das Ziel für die Zukunftsprüfung.')
+  const roh = await kiJson(ZUKUNFT_PROMPT, {
+    ziel: {
+      titel: text(idee.titel, 200),
+      punkt_a: text(idee.a_satz, 800),
+      stern: text(idee.stern_satz, 800),
+      welt: text(idee.welt_satz, 800),
+    },
+    staerken: textListe(k.body.staerken, 300, 12),
+    erfahrung: text(k.body.erfahrung, 4_000),
+  })
   return antwort(200, roh)
 }
 

@@ -15,11 +15,13 @@ import type {
   WeltKarte,
   WeltStand,
   ZielVorschlag,
+  Zukunft,
 } from '../types'
 import { ETAPPEN_MAX, PFAD_ENTSCHEIDUNGEN, RAHMEN } from '../types'
 import { PFADE_HINWEIS, spalteFehlt, supabase } from '../lib/supabase'
 import { alsBildStand, alsWeltKarte, alsZielVorschlag } from './bild'
 import { alsDuEingabe } from './du'
+import { alsZukunft } from './zukunft'
 
 /** true, wenn die Coach-Tabellen in Supabase noch nicht angelegt sind. */
 export function tabelleFehlt(error: PostgrestError | null): boolean {
@@ -193,7 +195,14 @@ function alsIdee(zeile: unknown): Idee {
     suchbegriffe: alsTextListe(idee.suchbegriffe, 8),
     etappen: alsEtappen(idee.etappen),
     profiltext: typeof idee.profiltext === 'string' ? idee.profiltext : '',
+    zukunft: alsZukunft(idee.zukunft),
   }
+}
+
+/** Speichert die Zukunftsprüfung am Ziel. Fehlt die Spalte noch, meldet der Aufrufer das der Person. */
+export async function speichereZukunft(id: string, zukunft: Zukunft) {
+  const { error } = await supabase.from('coach_ideen').update({ zukunft }).eq('id', id)
+  return { error }
 }
 
 export async function ladeIdeen(userId: string) {

@@ -3,7 +3,7 @@ import { useParams } from 'react-router'
 import { useAuth } from '../auth/AuthContext'
 import { LebenslaufBlatt } from '../components/LebenslaufBlatt'
 import { dateiname } from '../lib/brief'
-import { alsLebenslauf, lebenslaufKontakt } from '../lib/lebenslauf'
+import { alsLebenslauf, lebenslaufKontakt, mitFarbe } from '../lib/lebenslauf'
 import { useProfilfoto } from '../lib/useProfilfoto'
 import { ladeBewerbung, ladeProfil } from '../lib/supabase'
 import type { LebenslaufDokument } from '../types'
@@ -34,7 +34,8 @@ export function BewerbungLebenslaufDruckPage() {
       setName(p.profil?.vollname?.trim() ?? '')
       setKontakt(lebenslaufKontakt(p.profil))
       // Das Design kommt aus dem Menü Lebenslauf, damit eine spätere Wahl auch hier gilt.
-      setDokument({ ...fassung, vorlage: alsLebenslauf(p.profil?.lebenslauf_json)?.vorlage ?? fassung.vorlage })
+      const gewaehlt = alsLebenslauf(p.profil?.lebenslauf_json)
+      setDokument(mitFarbe({ ...fassung, vorlage: gewaehlt?.vorlage ?? fassung.vorlage }, gewaehlt ? gewaehlt.farbe : fassung.farbe))
       document.title = dateiname('lebenslauf', b.bewerbung.firma, 'pdf').replace(/\.pdf$/, '')
     })
   }, [id, userId])

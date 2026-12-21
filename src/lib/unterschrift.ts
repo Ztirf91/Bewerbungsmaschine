@@ -90,6 +90,49 @@ export async function bereiteUnterschriftVor(datei: File): Promise<Blob> {
   )
 }
 
+/**
+ * Macht aus einer gezeichneten Unterschrift (Zeichenfläche mit durchsichtigem Grund) das Bild zum Speichern:
+ * leerer Rand weg, längste Kante höchstens MAX_KANTE. Die Farbe der Tinte bleibt, wie sie gezeichnet wurde.
+ */
+export async function zeichnungAlsBild(leinwand: HTMLCanvasElement): Promise<Blob> {
+  const ctx = leinwand.getContext('2d')
+  if (!ctx) throw new UnterschriftFehler('Dein Browser kann die Zeichnung nicht lesen.')
+  const { width: breite, height: hoehe } = leinwand
+  const d = ctx.getImageData(0, 0, breite, hoehe).data
+  let links = breite, rechts = -1, oben = hoehe, unten = -1
+  for (let y = 0; y < hoehe; y++) {
+    for (let x = 0; x < breite; x++) {
+      if (d[(y * breite + x) * 4 + 3] > 20) {
+        if (x < links) links = x
+        if (x > rechts) rechts = x
+        if (y < oben) oben = y
+        if (y > unten) unten = y
+      }
+    }
+  }
+  if (rechts < 0 || rechts - links < 30 || unten - oben < 12) {
+    throw new UnterschriftFehler('Das ist noch zu wenig für eine Unterschrift. Bitte unterschreib einmal ganz im Feld.')
+  }
+  const rand = Math.round(Math.max(rechts - links, unten - oben) * 0.04)
+  links = Math.max(0, links - rand)
+  oben = Math.max(0, oben - rand)
+  rechts = Math.min(breite - 1, rechts + rand)
+  unten = Math.min(hoehe - 1, unten + rand)
+  const b = rechts - links + 1
+  const h = unten - oben + 1
+  const faktor = Math.min(1, MAX_KANTE / Math.max(b, h))
+  const zuschnitt = document.createElement('canvas')
+  zuschnitt.width = Math.max(1, Math.round(b * faktor))
+  zuschnitt.height = Math.max(1, Math.round(h * faktor))
+  const ziel = zuschnitt.getContext('2d')
+  if (!ziel) throw new UnterschriftFehler('Dein Browser kann die Zeichnung nicht umwandeln.')
+  ziel.imageSmoothingQuality = 'high'
+  ziel.drawImage(leinwand, links, oben, b, h, 0, 0, zuschnitt.width, zuschnitt.height)
+  return new Promise((fertig, fehler) =>
+    zuschnitt.toBlob((blob) => (blob ? fertig(blob) : fehler(new UnterschriftFehler('Die Zeichnung konnte nicht umgewandelt werden.'))), 'image/png'),
+  )
+}
+
 /** Das gespeicherte Bild mit Maßen – für Word (braucht die Rohdaten) und die Druckansicht (braucht eine URL). */
 export interface UnterschriftBild {
   daten: ArrayBuffer

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import type { LebenslaufDokument } from '../types'
 import { zeitraum } from '../lib/lebenslauf'
 
@@ -72,11 +72,14 @@ export function LebenslaufBlatt({
     </section>
   )
 
+  // Selbst gewählte Hauptfarbe: Die Regeln in index.css lesen sie als --cv-akzent.
+  const farbe = dokument.farbe ? ({ '--cv-akzent': dokument.farbe } as CSSProperties) : undefined
+
   const foto = fotoUrl ? <img src={fotoUrl} alt="" className="cv-foto" /> : null
 
   if (vorlage === 'zweispaltig') {
     return (
-      <article className="cv-blatt cv-zweispaltig">
+      <article className="cv-blatt cv-zweispaltig" style={farbe}>
         <aside className="cv-seite">
           {foto}
           <p className="cv-kicker">Lebenslauf</p>
@@ -101,7 +104,7 @@ export function LebenslaufBlatt({
   }
 
   return (
-    <article className={`cv-blatt cv-${vorlage}`}>
+    <article className={`cv-blatt cv-${vorlage}`} style={farbe}>
       <header className="cv-kopf">
         <div className="cv-kopf-text">
           {vorlage === 'modern' && <p className="cv-kicker">Lebenslauf</p>}

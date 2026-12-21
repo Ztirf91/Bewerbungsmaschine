@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { ladeUnterschrift, loescheUnterschrift, speichereUnterschrift } from '../lib/supabase'
 import { bereiteUnterschriftVor, UnterschriftFehler } from '../lib/unterschrift'
+import { UnterschriftZeichnen } from './UnterschriftZeichnen'
 
 type Meldung = { art: 'erfolg' | 'fehler'; text: string } | null
 
 /**
  * Unterschrift für Word und PDF hinterlegen.
  * Wird sofort gespeichert – unabhängig vom Knopf „Profil speichern“.
+ * Zwei Wege: im Feld zeichnen (Maus, Finger, Stift) oder ein Bild der Unterschrift wählen.
+ * stand: Zähler der Seite. Ändert er sich, wurde die Unterschrift an anderer Stelle geändert und wird neu geladen.
  */
-export function UnterschriftKasten({ userId }: { userId: string }) {
+export function UnterschriftKasten({ userId, onGeaendert, stand = 0 }: { userId: string; onGeaendert?: () => void; stand?: number }) {
+  const [zeichnet, setZeichnet] = useState(false)
   const [vorschau, setVorschau] = useState<string | null>(null)
   const [laedt, setLaedt] = useState(true)
   const [arbeitet, setArbeitet] = useState(false)
@@ -33,7 +37,7 @@ export function UnterschriftKasten({ userId }: { userId: string }) {
     return () => {
       abgebrochen = true
     }
-  }, [userId])
+  }, [userId, stand])
 
   // Beim Verlassen der Seite die letzte Vorschau freigeben.
   useEffect(
@@ -62,6 +66,7 @@ export function UnterschriftKasten({ userId }: { userId: string }) {
         return
       }
       zeige(bild)
+      onGeaendert?.()
       setMeldung({ art: 'erfolg', text: 'Unterschrift gespeichert. Prüfe in der Vorschau, ob sie sauber aussieht.' })
     } catch (fehler) {
       setMeldung({
@@ -71,6 +76,26 @@ export function UnterschriftKasten({ userId }: { userId: string }) {
     } finally {
       setArbeitet(false)
     }
+  }
+
+  async function zeichnungSpeichern(bild: Blob) {
+    setArbeitet(true)
+    setMeldung(null)
+    const { error } = await speichereUnterschrift(userId, bild)
+    setArbeitet(false)
+    if (error) {
+      setMeldung({
+        art: 'fehler',
+        text: /bucket/i.test(error.message)
+          ? 'Der Speicherplatz für Unterschriften ist noch nicht eingerichtet. Vermutlich fehlt die Datenbank-Änderung 20261109_unterschrift.sql.'
+          : 'Die Unterschrift konnte nicht gespeichert werden. Vermutlich war die Internetverbindung kurz weg oder die Anmeldung ist abgelaufen. Deine Zeichnung steht noch im Feld, bitte noch einmal übernehmen.',
+      })
+      return
+    }
+    zeige(bild)
+    setZeichnet(false)
+    onGeaendert?.()
+    setMeldung({ art: 'erfolg', text: 'Unterschrift gespeichert. Sie steht jetzt im Brief über deinem Namen.' })
   }
 
   async function entfernen() {
@@ -84,6 +109,7 @@ export function UnterschriftKasten({ userId }: { userId: string }) {
       return
     }
     zeige(null)
+    onGeaendert?.()
     setMeldung({ art: 'erfolg', text: 'Unterschrift entfernt.' })
   }
 
@@ -94,9 +120,9 @@ export function UnterschriftKasten({ userId }: { userId: string }) {
           Unterschrift
         </h2>
         <p className="mt-1 text-sm text-gray-600">
-          Erscheint in Word und PDF über deinem Namen. Unterschreib mit dunklem Stift auf weißem Papier und fotografiere es gerade von
-          oben. Die App macht den Hintergrund durchsichtig und schneidet den Rand ab. Gespeichert wird nur das bearbeitete Bild, und
-          nur du kannst es sehen.
+          Erscheint in Word und PDF über deinem Namen. Zeichne sie hier direkt, oder unterschreib mit dunklem Stift auf weißem Papier
+          und wähle ein Foto davon: Die App macht den Hintergrund durchsichtig und schneidet den Rand ab. Gespeichert wird nur das
+          fertige Bild, und nur du kannst es sehen.
         </p>
       </div>
 
@@ -110,13 +136,26 @@ export function UnterschriftKasten({ userId }: { userId: string }) {
         <p className="text-sm text-gray-500">Noch keine Unterschrift hinterlegt.</p>
       )}
 
-      <div className="flex flex-wrap items-center gap-3">
+      {zeichnet && <UnterschriftZeichnen arbeitet={arbeitet} onFertig={(bild) => void zeichnungSpeichern(bild)} onAbbrechen={() => setZeichnet(false)} />}
+
+      <div className="flex flex-wrap items-center gap-3" hidden={zeichnet}>
+        <button
+          type="button"
+          onClick={() => {
+            setMeldung(null)
+            setZeichnet(true)
+          }}
+          disabled={arbeitet}
+          className="rounded-md bg-petrol px-4 py-2 text-sm font-medium text-white hover:bg-petrol-dunkel disabled:opacity-50"
+        >
+          {vorschau ? 'Neu zeichnen' : 'Hier unterschreiben'}
+        </button>
         <label
           className={`inline-block cursor-pointer rounded-md border border-petrol px-4 py-2 text-sm font-medium text-petrol hover:bg-petrol-hell ${
             arbeitet ? 'pointer-events-none opacity-50' : ''
           }`}
         >
-          {arbeitet ? 'Wird bearbeitet …' : vorschau ? 'Andere Unterschrift wählen' : 'Bild der Unterschrift wählen'}
+          {arbeitet ? 'Wird bearbeitet …' : vorschau ? 'Anderes Bild wählen' : 'Bild der Unterschrift wählen'}
           <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" disabled={arbeitet} onChange={dateiGewaehlt} />
         </label>
         {vorschau && (

@@ -7,7 +7,7 @@ import { aktualisierePfad, ladeBild, ladeDuStaende, ladeIdeen, speicherHinweis }
 import { gruppiereIdeen } from '../coach/ideen'
 import { knopf, knopfLeise } from '../coach/klassen'
 import { LadeFehler, Ladehinweis } from '../components/Ladehinweis'
-import { formatiereDatum, heuteIso } from '../lib/datum'
+import { formatiereDatum, formatiereDatumZeit, heuteIso } from '../lib/datum'
 import { abmelden, ladeJobUrls, PFADE_HINWEIS } from '../lib/supabase'
 import { useMaschinenArbeit } from '../maschine/maschine'
 import {
@@ -24,6 +24,7 @@ import {
   type Treffer,
 } from '../stellen/aufruf'
 import { BEGRIFFE_MAX, ORTE_MAX, UMKREIS_WERTE, ladeSuchRahmen, speichereSuchRahmen } from '../stellen/daten'
+import { ladeSuchstand, speichereSuchstand } from '../stellen/suchspeicher'
 import { MarkenEingabe } from '../stellen/MarkenEingabe'
 import { ladeMerkliste, leereMerkliste, speichereMerkliste, type Merkliste } from '../stellen/merkliste'
 import { PortalLinks } from '../stellen/PortalLinks'
@@ -80,6 +81,14 @@ interface SuchStand {
   mehr: boolean
   quellen: Record<Quelle, QuellenStand>
   auftrag: SuchAuftrag
+  /** Wann gesucht wurde (ISO). Fehlt bei Ständen aus älteren Fassungen. */
+  zeit?: string
+}
+
+/** Was je Auswahl im Browser aufgehoben wird, damit die Liste einen Wechsel in andere Reiter übersteht. */
+interface Aufgehoben {
+  stand: SuchStand
+  einordnung: Record<string, Einordnung>
 }
 
 const meldungKlassen = {
@@ -240,6 +249,7 @@ export function StellensuchePage() {
 
     const funde = [...nachKennung.values()]
     setStand({
+      zeit: new Date().toISOString(),
       wahl: auftrag.wahl,
       funde,
       seite: auftrag.seite,
@@ -300,7 +310,8 @@ export function StellensuchePage() {
         // Zu einem Pfad läuft die Suche gleich los. Fehlen ihm noch Suchbegriffe, überlegt die KI sie zuerst.
         const gewuenscht = new URLSearchParams(window.location.search).get('pfad')
         const start = gruppen.pfade.find((eintrag) => eintrag.id === gewuenscht) ?? (gewuenscht === FREI ? null : gruppen.pfade[0])
-        if (start) void starteFuerPfad(start, startOrte, startUmkreis)
+        // Gibt es zu dieser Auswahl noch eine Trefferliste von vorhin, kommt sie zurück. Sonst sucht die App neu.
+        if (!stelleWiederHer(start?.id ?? FREI) && start) void starteFuerPfad(start, startOrte, startUmkreis)
       },
     )
     return () => {
@@ -407,12 +418,40 @@ export function StellensuchePage() {
     void fuehreSucheAus({ begriffe: liste, orte: mitOrten, umkreis: mitUmkreis, tage: 0, wahl: ziel.id, seite: 1 }, [], ziel)
   }
 
+  /**
+   * Holt die aufgehobene Trefferliste einer Auswahl zurück, samt Bewertung der KI. true, wenn es eine gab.
+   * Dann sucht die App für diese Auswahl nicht noch einmal von selbst.
+   */
+  function stelleWiederHer(wahlId: string): boolean {
+    if (!userId) return false
+    const aufgehoben = ladeSuchstand<Aufgehoben>(userId, wahlId)
+    if (!aufgehoben?.stand || !Array.isArray(aufgehoben.stand.funde) || aufgehoben.stand.wahl !== wahlId) return false
+    const bewertung = aufgehoben.einordnung ?? {}
+    setStand(aufgehoben.stand)
+    setEinordnung(bewertung)
+    setFernZeigen(false)
+    if (Object.keys(bewertung).length > 0) setSortierung('naehe')
+    if (wahlId === FREI) setFreieBegriffe(aufgehoben.stand.auftrag.begriffe)
+    selbstGestartet.current.add(wahlId)
+    return true
+  }
+
   function pfadWaehlen(id: string) {
     setParameter({ pfad: id }, { replace: true })
+    if (stand?.wahl === id) return
+    if (stelleWiederHer(id)) return
     const ziel = pfade.find((eintrag) => eintrag.id === id)
     // Beim ersten Wechsel auf einen Pfad sucht die App von selbst. Danach bleibt die Trefferliste, bis man neu sucht.
     if (ziel) void starteFuerPfad(ziel, orte, umkreis)
   }
+
+  // Trefferliste und Bewertung aufheben, sobald sich eine von beiden ändert.
+  // Nicht während einer laufenden Suche: Da ist die Bewertung schon geleert, die alte Liste aber noch da.
+  const suchtGerade = arbeit === 'suche'
+  useEffect(() => {
+    if (!userId || !stand || suchtGerade) return
+    speichereSuchstand<Aufgehoben>(userId, stand.wahl, { stand, einordnung })
+  }, [userId, stand, einordnung, suchtGerade])
 
   async function begriffeVorschlagen() {
     if (!pfad) return
@@ -684,7 +723,8 @@ export function StellensuchePage() {
             </button>
           ))}
           {aktuell && ansicht === 'treffer' && (
-            <span className="ml-auto flex flex-wrap gap-1.5 py-1 text-xs">
+            <span className="ml-auto flex flex-wrap items-center gap-1.5 py-1 text-xs">
+              {aktuell.zeit && <span className="text-gray-500">Stand {formatiereDatumZeit(aktuell.zeit)}</span>}
               {QUELLEN.map((quelle) => (
                 <QuellenMarke key={quelle} name={QUELLE_NAME[quelle]} stand={aktuell.quellen[quelle]} />
               ))}

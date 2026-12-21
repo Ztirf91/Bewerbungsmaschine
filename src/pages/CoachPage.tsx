@@ -1128,6 +1128,8 @@ export function CoachPage() {
             onEtappen={etappenSpeichern}
             onStrategie={(idee) => void strategieEntwickeln(idee)}
             onProfiltext={profiltextSchreiben}
+            staerken={bild.punkte.filter((punkt) => punkt.bereich === 'koennen' && giltAlsGesichert(punkt)).map((punkt) => punkt.text).slice(0, 12)}
+            erfahrung={eingabe.erfahrung}
             speichertId={speichertId}
             kiFuer={typeof ki === 'object' && ki !== null && 'pfadFuer' in ki ? ki.pfadFuer : null}
             gesperrt={beschaeftigt}

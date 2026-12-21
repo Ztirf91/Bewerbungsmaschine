@@ -40,7 +40,7 @@ export function PasswortNeuPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-papier px-4 py-12 text-tinte">
+    <div className="flex min-h-screen flex-col items-center justify-center werkstatt px-4 py-12">
       <div className="w-full max-w-sm space-y-4 rounded-2xl border border-petrol/10 bg-white p-6 shadow-lg shadow-petrol/5">
         <h1 className="font-titel text-2xl font-bold text-petrol-dunkel">Neues Passwort</h1>
         {fertig ? (

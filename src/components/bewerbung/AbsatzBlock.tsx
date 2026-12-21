@@ -1,5 +1,3 @@
-import { eingabeKlassen } from '../Eingabefeld'
-
 /** Schnellwahl für häufige Wünsche – ein Klick hängt den Begriff ans Wunschfeld an. */
 const SCHNELLWAHL = ['kürzer', 'konkreter', 'persönlicher', 'sachlicher', 'mit Beleg aus dem Lebenslauf', 'anderer Einstieg']
 
@@ -18,32 +16,44 @@ interface Props {
   /** Text vor der letzten KI-Überarbeitung – dann gibt es „Rückgängig“. */
   vorher?: string
   onRueckgaengig: () => void
+  /** Leuchtet auf, weil die Maus auf einer Randnotiz zu diesem Absatz steht. */
+  hervorgehoben?: boolean
+  /** Wie viele Anforderungen der Stelle dieser Absatz belegt (laut letzter KI-Fassung). */
+  belegt?: number
+  /** Maus oder Tastatur ist auf dem Absatz: Die Randnotizen dazu leuchten auf. */
+  onZeigen?: (an: boolean) => void
 }
 
-/** Ein Absatz des Haupttexts: direkt editierbar und zum Überarbeiten durch die KI markierbar. */
+/**
+ * Ein Absatz auf dem Briefblatt: Man schreibt direkt hinein. Am Rand stehen Nummer und der Knopf,
+ * mit dem man den Absatz für die KI markiert.
+ */
 export function AbsatzBlock(props: Props) {
-  const { nr, leitsatz, text, onText, markiert, onMarkieren, wunsch, onWunsch, arbeitet, vorher, onRueckgaengig } = props
+  const { nr, leitsatz, text, onText, markiert, onMarkieren, wunsch, onWunsch, arbeitet, vorher, onRueckgaengig, hervorgehoben, belegt, onZeigen } = props
 
   function schnellwahl(begriff: string) {
     onWunsch(wunsch.trim() ? `${wunsch.trim()}, ${begriff}` : begriff)
   }
 
-  const rahmen = arbeitet
-    ? 'border-petrol-mittel bg-petrol-hell animate-pulse'
-    : markiert
-      ? 'border-petrol bg-petrol-hell/40'
-      : vorher !== undefined
-        ? 'border-green-400 bg-green-50/40'
-        : 'border-transparent'
+  const zustand = arbeitet ? 'arbeitet' : markiert ? 'markiert' : hervorgehoben ? 'fokus' : vorher !== undefined ? 'neu' : 'ruhe'
 
   return (
-    <div className={`rounded-md border-2 p-2 ${rahmen}`}>
-      <div className="mb-1 flex items-center justify-between gap-2 text-xs text-gray-500">
-        <span className="min-w-0">
-          <span className="font-medium text-gray-600">Absatz {nr}</span>
-          {leitsatz && <span className="text-gray-700"> · {leitsatz}</span>}
+    <div
+      id={`absatz-${nr}`}
+      className="blatt-absatz"
+      data-zustand={zustand}
+      onMouseEnter={() => onZeigen?.(true)}
+      onMouseLeave={() => onZeigen?.(false)}
+      onFocus={() => onZeigen?.(true)}
+      onBlur={() => onZeigen?.(false)}
+    >
+      <div className="blatt-rand">
+        <span className="min-w-0 truncate" title={leitsatz || undefined}>
+          <span className="font-semibold text-gray-600">{nr}</span>
+          {leitsatz && <span> · {leitsatz}</span>}
+          {belegt ? <span className="text-petrol"> · belegt {belegt === 1 ? 'eine Anforderung' : `${belegt} Anforderungen`}</span> : null}
         </span>
-        <div className="flex items-center gap-3">
+        <span className="flex shrink-0 items-center gap-2">
           {vorher !== undefined && !arbeitet && (
             <>
               <span className="text-green-700">von der KI überarbeitet</span>
@@ -62,29 +72,23 @@ export function AbsatzBlock(props: Props) {
               markiert ? 'border-petrol bg-petrol text-white' : 'border-gray-300 bg-white text-gray-700 hover:border-petrol',
             ].join(' ')}
           >
-            {markiert ? '✓ zum Überarbeiten markiert' : '✨ überarbeiten'}
+            {markiert ? '✓ markiert' : '✨ überarbeiten'}
           </button>
-        </div>
+        </span>
       </div>
 
-      <textarea
-        aria-label={`Absatz ${nr}`}
-        className={`${eingabeKlassen} field-sizing-content min-h-24 leading-relaxed`}
-        value={text}
-        disabled={arbeitet}
-        onChange={(e) => onText(e.target.value)}
-      />
+      <textarea aria-label={`Absatz ${nr}`} className="blatt-feld" value={text} disabled={arbeitet} onChange={(e) => onText(e.target.value)} />
 
       {markiert && (
-        <div className="mt-2 space-y-2">
+        <div className="blatt-zettel">
           <input
-            className={`${eingabeKlassen} text-sm`}
+            className="w-full rounded-md border border-petrol-rand bg-white px-2.5 py-1.5 text-sm"
             placeholder="Wie soll der Absatz werden? z. B. „kürzer, mit dem Beispiel aus dem Ministerium“"
             value={wunsch}
             disabled={arbeitet}
             onChange={(e) => onWunsch(e.target.value)}
           />
-          <div className="flex flex-wrap gap-1">
+          <div className="mt-2 flex flex-wrap gap-1">
             {SCHNELLWAHL.map((begriff) => (
               <button
                 key={begriff}

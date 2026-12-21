@@ -10,14 +10,16 @@ import { TonRegler } from './TonRegler'
 // und das nur auf Seiten, die es anmelden – die gleiche Auswahl gibt es immer im Formular.
 // Der Tonregler sitzt darunter, nicht auf dem Bild.
 
-export function MaschinenPanel() {
-  const { arbeitet, status, regler } = useMaschine()
+/** klein: nur das Bild, ohne Drehrad, Hinweis und Tonregler. Für den schmalen Streifen auf den Arbeitsseiten. */
+export function MaschinenPanel({ klein = false }: { klein?: boolean }) {
+  const { arbeitet, status, regler: angemeldeterRegler } = useMaschine()
+  const regler = klein ? null : angemeldeterRegler
   const [tonAn, setTonAn] = useState(maschinenTonAn)
 
   function tonSetzen(an: boolean) {
     setzeMaschinenTon(an)
     setTonAn(an)
-    if (!an) stoppeMaschinenTon()
+    if (!an) stoppeMaschinenTon(false)
     else if (arbeitet) starteMaschinenTon()
   }
 
@@ -32,7 +34,7 @@ export function MaschinenPanel() {
         )}
       </MaschinenBild>
 
-      <figcaption className="mt-1 flex min-h-6 flex-col items-center gap-2 text-center text-sm text-tinte/70">
+      <figcaption hidden={klein} className="mt-1 flex min-h-6 flex-col items-center gap-2 text-center text-sm text-tinte/70">
         <span aria-live="polite">
           {arbeitet ? (
             <span className="font-medium text-petrol-dunkel">{status ?? 'Die Maschine arbeitet …'}</span>

@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
-import { AbdeckungListe } from '../components/bewerbung/AbdeckungListe'
 import { AbgeschicktKasten } from '../components/bewerbung/AbgeschicktKasten'
 import { AnschreibenEditor } from '../components/bewerbung/AnschreibenEditor'
-import { BriefVorschau } from '../components/bewerbung/BriefVorschau'
 import { DownloadKasten } from '../components/bewerbung/DownloadKasten'
 import { LebenslaufZurStelle } from '../components/bewerbung/LebenslaufZurStelle'
 import { NachverfolgungFormular } from '../components/bewerbung/NachverfolgungFormular'
@@ -12,6 +10,8 @@ import { Schlusspruefung } from '../components/bewerbung/Schlusspruefung'
 import { Schritte, type Schritt } from '../components/bewerbung/Schritte'
 import { VerlaufListe } from '../components/bewerbung/VerlaufListe'
 import { StatusAuswahl } from '../components/StatusAuswahl'
+import { UnterschriftKasten } from '../components/UnterschriftKasten'
+import { useAuth } from '../auth/AuthContext'
 import { schreibeAbsaetzeUm, schreibeNeu } from '../lib/api'
 import { LEERE_TEILE, setzeZusammen } from '../lib/anschreiben'
 import { LadeFehler, Ladehinweis } from '../components/Ladehinweis'
@@ -50,8 +50,16 @@ export function BewerbungPage() {
   const [vorherigeFassung, setVorherigeFassung] = useState<AnschreibenTeile | null>(null)
   /** Zählt hoch, wenn eine Fassung von außen kommt (KI oder Wiederherstellen) – dann baut sich der Editor neu auf. */
   const [editorVersion, setEditorVersion] = useState(0)
+  const userId = useAuth().session?.user.id
+  /** Zählt hoch, wenn die Unterschrift geändert wurde: Download und Vorschau lesen sie dann neu. */
+  const [unterschriftStand, setUnterschriftStand] = useState(0)
   /** Vom Nutzer gewählter Schritt. null: Die Seite wählt den, der gerade dran ist. */
-  const [schrittWahl, setSchrittWahl] = useState<Schritt | null>(null)
+  // Kommt man von der Lebenslauf-Seite (…#lebenslauf), öffnet sich gleich das Blatt „Lebenslauf zur Stelle“.
+  const [schrittWahl, setSchrittWahl] = useState<Schritt | null>(() => (window.location.hash === '#lebenslauf' ? 'schreiben' : null))
+  /** Welches Blatt im Schritt „Schreiben“ oben liegt. */
+  const [blatt, setBlatt] = useState<'brief' | 'lebenslauf'>(() => (window.location.hash === '#lebenslauf' ? 'lebenslauf' : 'brief'))
+  /** true direkt nach „Als abgeschickt markieren“: Dann gleiten die Blätter einmal in die Mappe. */
+  const [geradeAbgeschickt, setGeradeAbgeschickt] = useState(false)
 
   // Große Maschine: Das Video läuft, solange das Anschreiben neu geschrieben wird.
   useMaschinenArbeit('neu-schreiben', neuSchreibtGerade, 'Das ganze Anschreiben wird neu geschrieben …')
@@ -131,7 +139,10 @@ export function BewerbungPage() {
       },
       'Als abgeschickt markiert. Der Tracker erinnert dich ans Nachfassen.',
     )
-    if (ok) await verlaufNeuLaden(bewerbung.id)
+    if (ok) {
+      setGeradeAbgeschickt(true)
+      await verlaufNeuLaden(bewerbung.id)
+    }
   }
 
   /** Aus dem Schritt „Prüfen“: schreiben mit den Entscheidungen zu Lücken und eigenen Belegen. */
@@ -342,8 +353,34 @@ export function BewerbungPage() {
 
       {schritt === 'schreiben' &&
         (hatAnschreiben ? (
-          <div className="grid gap-6 lg:grid-cols-5">
-            <div className="space-y-6 lg:col-span-3">
+          <div className="space-y-6">
+            {/* Zwei Blätter, ein Satz: Anschreiben und der Lebenslauf für diese Stelle. */}
+            {bewerbung.job_text && (
+              <div className="flex gap-1 border-b border-gray-200" role="tablist" aria-label="Unterlagen">
+                {(
+                  [
+                    ['brief', 'Anschreiben'],
+                    ['lebenslauf', 'Lebenslauf zur Stelle'],
+                  ] as const
+                ).map(([id, name]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={blatt === id}
+                    onClick={() => setBlatt(id)}
+                    className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${
+                      blatt === id ? 'border-petrol text-petrol-dunkel' : 'border-transparent text-gray-600 hover:text-gray-900'
+                    }`}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Beide bleiben eingehängt, damit ungespeicherte Eingaben einen Wechsel überstehen. */}
+            <div hidden={blatt !== 'brief'}>
               {/* key: Kommt eine neue Fassung von der KI, wird der Editor frisch aufgebaut (sonst behält er seine Eingaben). */}
               <AnschreibenEditor
                 key={editorVersion}
@@ -354,21 +391,37 @@ export function BewerbungPage() {
                 neuSchreibtGerade={neuSchreibtGerade}
                 onNeuSchreiben={(kreativitaet, wuensche) => void neuSchreiben(kreativitaet, wuensche)}
                 onVorherigeWiederherstellen={vorherigeFassung ? vorherigeWiederherstellen : undefined}
+                plan={bewerbung.passungsplan}
+                onZumPruefen={() => setSchrittWahl('pruefen')}
+                unterschriftStand={unterschriftStand}
               />
-              <AnzeigeText text={bewerbung.job_text} url={bewerbung.job_url} />
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => setSchrittWahl('abschicken')}
-                  className="rounded-md bg-petrol px-5 py-2 font-medium text-white hover:bg-petrol-dunkel"
-                >
-                  Weiter zum Abschicken
-                </button>
-              </div>
+              {/* Unterschrift schon beim Schreiben: Sie erscheint sofort auf dem Blatt darüber. */}
+              {userId && (
+                <div className="mt-6">
+                  <UnterschriftKasten userId={userId} stand={unterschriftStand} onGeaendert={() => setUnterschriftStand((stand) => stand + 1)} />
+                </div>
+              )}
             </div>
-            <div className="space-y-6 lg:col-span-2">
-              <AbdeckungListe plan={bewerbung.passungsplan} teile={bewerbung.anschreiben_json} onZumPruefen={() => setSchrittWahl('pruefen')} />
-              <BriefVorschau bewerbung={bewerbung} />
+            {bewerbung.job_text && (
+              <div hidden={blatt !== 'lebenslauf'}>
+                <LebenslaufZurStelle
+                  key={bewerbung.id}
+                  bewerbung={bewerbung}
+                  onFassung={(dokument) => setBewerbung({ ...bewerbung, lebenslauf_json: dokument })}
+                  onHinweis={(text) => setMeldung({ art: 'fehler', text })}
+                />
+              </div>
+            )}
+
+            <AnzeigeText text={bewerbung.job_text} url={bewerbung.job_url} />
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setSchrittWahl('abschicken')}
+                className="rounded-md bg-petrol px-5 py-2 font-medium text-white hover:bg-petrol-dunkel"
+              >
+                Weiter zum Abschicken
+              </button>
             </div>
           </div>
         ) : (
@@ -388,19 +441,25 @@ export function BewerbungPage() {
       {schritt === 'abschicken' && (
         <div className="grid gap-6 lg:grid-cols-5">
           <div className="space-y-6 lg:col-span-3">
-            <AbgeschicktKasten key={bewerbung.status} bewerbung={bewerbung} onAbschicken={abschicken} />
+            <AbgeschicktKasten key={bewerbung.status} bewerbung={bewerbung} onAbschicken={abschicken} feier={geradeAbgeschickt} />
             {hatAnschreiben && <Schlusspruefung bewerbung={bewerbung} />}
-            {hatAnschreiben && <DownloadKasten bewerbung={bewerbung} />}
-            {bewerbung.job_text && (
-              <LebenslaufZurStelle
-                key={bewerbung.id}
+            {hatAnschreiben && (
+              <DownloadKasten
+                key={unterschriftStand}
                 bewerbung={bewerbung}
-                onFassung={(dokument) => setBewerbung({ ...bewerbung, lebenslauf_json: dokument })}
-                onHinweis={(text) => setMeldung({ art: 'fehler', text })}
+                onZumLebenslauf={
+                  bewerbung.job_text
+                    ? () => {
+                        setBlatt('lebenslauf')
+                        setSchrittWahl('schreiben')
+                      }
+                    : undefined
+                }
               />
             )}
+            {hatAnschreiben && userId && <UnterschriftKasten userId={userId} stand={unterschriftStand} onGeaendert={() => setUnterschriftStand((stand) => stand + 1)} />}
           </div>
-          <div className="space-y-6 lg:col-span-2">
+          <div className="space-y-6 lg:col-span-2 lg:border-l lg:border-gray-200 lg:pl-6">
             <NachverfolgungFormular bewerbung={bewerbung} pfade={pfade} onSpeichern={(a) => speichern(a, 'Gespeichert.')} />
             <VerlaufListe verlauf={verlauf} />
           </div>

@@ -50,22 +50,56 @@ async function anmelden(req: Request): Promise<Omit<Kontext, 'body'> | null> {
 }
 
 /** KI nur für freigegebene Konten – sonst würde jeder Magic-Link Tokens verbrauchen. */
-async function pruefeFreigabe(sitzung: Omit<Kontext, 'body'>): Promise<{ ok: true } | { ok: false; antwort: Response }> {
+async function pruefeFreigabe(
+  sitzung: Omit<Kontext, 'body'>,
+): Promise<{ ok: true; istAdmin: boolean } | { ok: false; antwort: Response }> {
   const email = (sitzung.user.email ?? '').toLowerCase()
   const { data: adminZeile } = await sitzung.admin.from('app_admins').select('email').limit(20)
   const istAdmin = (adminZeile ?? []).some((z) => String(z.email).toLowerCase() === email)
-  if (istAdmin) return { ok: true }
+  if (istAdmin) return { ok: true, istAdmin: true }
 
   const { data, error } = await sitzung.admin.from('zugang').select('status').eq('user_id', sitzung.user.id).maybeSingle()
   if (error) {
     console.error('zugang', error.message)
     return { ok: false, antwort: fehler(403, 'kein_zugang', 'Dein Zugang ist noch nicht freigegeben.') }
   }
-  if (data?.status === 'freigegeben') return { ok: true }
+  if (data?.status === 'freigegeben') return { ok: true, istAdmin: false }
   return {
     ok: false,
     antwort: fehler(403, 'kein_zugang', 'Dein Zugang ist noch nicht freigegeben. Bitte warte auf die Bestätigung.'),
   }
+}
+
+/** Diese Routen rufen keine KI auf. Für sie gilt das Tageslimit nicht. */
+const OHNE_KI = new Set(['bewerbung/eintragen', 'stellen/suche', 'stellen/details'])
+
+/**
+ * Tageslimit je Person: Wer in den letzten 24 Stunden KI für mehr als den Grenzwert verbraucht hat, muss warten.
+ * Gerechnet wird in US-Dollar nach Listenpreis (Tabelle ki_nutzung), weil OpenAI so abrechnet.
+ * Grenzwert: Secret KI_TAGESLIMIT_USD, sonst 1. Admins sind ausgenommen. Kann die Summe nicht gelesen werden,
+ * läuft der Aufruf weiter: Eine Störung der Zählung soll niemanden aussperren.
+ */
+async function pruefeTageslimit(sitzung: Omit<Kontext, 'body'>): Promise<Response | null> {
+  const grenze = Number(Deno.env.get('KI_TAGESLIMIT_USD') ?? '1')
+  if (!Number.isFinite(grenze) || grenze <= 0) return null
+  const seit = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
+  const { data, error } = await sitzung.admin
+    .from('ki_nutzung')
+    .select('kosten_usd')
+    .eq('user_id', sitzung.user.id)
+    .gte('erstellt_am', seit)
+    .limit(5000)
+  if (error) {
+    console.error('tageslimit', error.message)
+    return null
+  }
+  const verbraucht = (data ?? []).reduce((summe, zeile) => summe + (Number(zeile.kosten_usd) || 0), 0)
+  if (verbraucht < grenze) return null
+  return fehler(
+    400,
+    'tageslimit',
+    'Das Tageslimit für die KI ist erreicht. In den letzten 24 Stunden wurde der Höchstbetrag verbraucht. Bitte versuch es später noch einmal. Alles ohne KI geht weiter: Tracker, Stellensuche, Unterlagen herunterladen.',
+  )
 }
 
 /** Der letzte Teil des Pfads wählt die Route: /functions/v1/bewerbung/erstellen → erstellen. */
@@ -87,6 +121,11 @@ export function bediene(routen: Record<string, Route>) {
 
     const freigabe = await pruefeFreigabe(sitzung)
     if (!freigabe.ok) return freigabe.antwort
+
+    if (!freigabe.istAdmin && !OHNE_KI.has(pfad)) {
+      const gesperrt = await pruefeTageslimit(sitzung)
+      if (gesperrt) return gesperrt
+    }
 
     let body: unknown
     try {

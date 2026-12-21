@@ -7,11 +7,14 @@ export function VorlagenAuswahl({
   onWahl,
   gesperrt,
   fotoUrl,
+  farbe,
 }: {
   wert: LebenslaufVorlage
   onWahl: (vorlage: LebenslaufVorlage) => void
   gesperrt: boolean
   fotoUrl?: string | null
+  /** Selbst gewählte Farbe: Die kleinen Vorschauen zeigen sie gleich mit. */
+  farbe?: string
 }) {
   return (
     <fieldset>
@@ -46,7 +49,7 @@ export function VorlagenAuswahl({
                 <LebenslaufBlatt
                   name={BEISPIEL_NAME}
                   kontakt={BEISPIEL_KONTAKT}
-                  dokument={{ ...BEISPIEL_LEBENSLAUF, vorlage }}
+                  dokument={{ ...BEISPIEL_LEBENSLAUF, vorlage, ...(farbe ? { farbe } : {}) }}
                   fotoUrl={fotoUrl}
                 />
               </div>

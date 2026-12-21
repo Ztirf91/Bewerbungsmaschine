@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '../../auth/AuthContext'
+import { dateiname } from '../../lib/brief'
 import { Eingabefeld, eingabeKlassen } from '../Eingabefeld'
 import { LebenslaufBlatt } from '../LebenslaufBlatt'
 import { alsLebenslauf, lebenslaufKontakt, passeLebenslaufFuerBewerbung, speichereProfiltext } from '../../lib/lebenslauf'
@@ -31,6 +32,7 @@ export function LebenslaufZurStelle({
   const [arbeitet, setArbeitet] = useState(false)
   const [speichert, setSpeichert] = useState(false)
   const [gesichert, setGesichert] = useState<string | null>(null)
+  const [wordLaeuft, setWordLaeuft] = useState(false)
 
   useMaschinenArbeit('lebenslauf-anpassen', arbeitet, 'Profiltext wird neu geschrieben …')
 
@@ -96,15 +98,49 @@ export function LebenslaufZurStelle({
   }
 
   async function alsPdf() {
-    if (weichtAb || gespeichert === undefined) {
-      const ok = await speichern()
-      if (!ok) return
+    const ziel = `/bewerbung/${bewerbung.id}/lebenslauf`
+    if (!(weichtAb || gespeichert === undefined)) {
+      window.open(ziel, '_blank', 'noopener')
+      return
     }
-    window.open(`/bewerbung/${bewerbung.id}/lebenslauf`, '_blank', 'noopener')
+    // Den Tab sofort beim Klick öffnen und erst danach speichern, sonst blockiert ihn der Browser als Pop-up.
+    const tab = window.open('', '_blank')
+    if (!(await speichern())) {
+      tab?.close()
+      return
+    }
+    if (tab) {
+      tab.opener = null
+      tab.location.href = ziel
+    } else {
+      onHinweis('Der Browser hat das neue Fenster blockiert. Erlaube Pop-ups für diese Seite und klick noch einmal auf „Lebenslauf als PDF“.')
+    }
+  }
+
+  /** Word-Datei mit dem Profiltext dieser Bewerbung, im Format aus dem Menü Lebenslauf. */
+  async function alsWord() {
+    if (!basis) return
+    setWordLaeuft(true)
+    try {
+      const { erzeugeLebenslaufWord } = await import('../../lib/lebenslaufWord')
+      const { speichereDatei } = await import('../../lib/word')
+      const blob = await erzeugeLebenslaufWord(
+        name,
+        kontakt,
+        { ...basis, kurzprofil: text.trim() },
+        foto.bild ? new Uint8Array(await foto.bild.arrayBuffer()) : null,
+      )
+      speichereDatei(blob, dateiname('lebenslauf', bewerbung.firma, 'docx'))
+    } catch (grund) {
+      console.error('Word-Export Lebenslauf zur Stelle', grund)
+      onHinweis('Die Word-Datei konnte nicht erstellt werden. Lade die Seite neu (Strg+F5) und versuch es noch einmal. Als Ausweg geht „Lebenslauf als PDF“.')
+    } finally {
+      setWordLaeuft(false)
+    }
   }
 
   return (
-    <section className="space-y-3">
+    <section id="lebenslauf" className="space-y-3">
       <div>
         <h2 className="text-lg font-semibold">Lebenslauf für diese Stelle</h2>
         <p className="mt-1 text-sm text-gray-600">
@@ -161,17 +197,38 @@ export function LebenslaufZurStelle({
             >
               {arbeitet ? 'Wird geschrieben …' : 'Neu schreiben lassen'}
             </button>
+            {weichtAb || gespeichert === undefined ? (
+              <button
+                type="button"
+                onClick={() => void alsPdf()}
+                disabled={arbeitet || speichert}
+                className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium hover:bg-gray-50 disabled:opacity-50"
+              >
+                Speichern und als PDF
+              </button>
+            ) : (
+              // Ein echter Link: Den blockiert kein Browser und er kann nicht still scheitern.
+              <a
+                href={`/bewerbung/${bewerbung.id}/lebenslauf`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium hover:bg-gray-50"
+              >
+                Lebenslauf als PDF ↗
+              </a>
+            )}
             <button
               type="button"
-              onClick={() => void alsPdf()}
-              disabled={arbeitet || speichert}
+              onClick={() => void alsWord()}
+              disabled={arbeitet || speichert || wordLaeuft}
               className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium hover:bg-gray-50 disabled:opacity-50"
             >
-              Lebenslauf als PDF
+              {wordLaeuft ? 'Wird erstellt …' : 'Lebenslauf als Word'}
             </button>
           </div>
           {gesichert && <p className="text-sm text-green-800">{gesichert}</p>}
-          <div className="overflow-x-auto">
+          {/* cv-vorschau verkleinert das A4-Blatt auf die Spaltenbreite, statt es abzuschneiden. */}
+          <div className="cv-vorschau">
             <LebenslaufBlatt name={name} kontakt={kontakt} dokument={{ ...basis, kurzprofil: text.trim() }} fotoUrl={foto.url} />
           </div>
         </>

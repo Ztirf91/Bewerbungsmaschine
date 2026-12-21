@@ -6,8 +6,11 @@ import { ladeProfil, ladeUnterschrift } from '../../lib/supabase'
 import { leseUnterschrift } from '../../lib/unterschrift'
 import type { Bewerbung } from '../../types'
 
-/** Word- und PDF-Download des Anschreibens (Layout aus CLAUDE.md Abschnitt 8). */
-export function DownloadKasten({ bewerbung }: { bewerbung: Bewerbung }) {
+/**
+ * Alle Unterlagen der Bewerbung an einer Stelle: Anschreiben als Word und PDF, dazu der Lebenslauf.
+ * onZumLebenslauf: öffnet „Lebenslauf zur Stelle“ im Schritt „Schreiben“.
+ */
+export function DownloadKasten({ bewerbung, onZumLebenslauf }: { bewerbung: Bewerbung; onZumLebenslauf?: () => void }) {
   const { session } = useAuth()
   const userId = session?.user.id
   const [erzeugt, setErzeugt] = useState(false)
@@ -28,6 +31,7 @@ export function DownloadKasten({ bewerbung }: { bewerbung: Bewerbung }) {
   }, [userId])
 
   const unterschreiben = Boolean(hatUnterschrift && mitUnterschrift)
+  const angepasst = Boolean(bewerbung.lebenslauf_json)
 
   async function alsWord() {
     if (!userId) return
@@ -50,11 +54,9 @@ export function DownloadKasten({ bewerbung }: { bewerbung: Bewerbung }) {
     }
   }
 
-  function alsPdf() {
-    // Eigener Tab mit Druckansicht; dort öffnet sich der Druckdialog („Als PDF speichern“).
-    const zusatz = unterschreiben ? '' : '?unterschrift=0'
-    window.open(`/bewerbung/${bewerbung.id}/druck${zusatz}`, '_blank', 'noopener')
-  }
+  // Eigener Tab mit Druckansicht; dort öffnet sich der Druckdialog („Als PDF speichern“).
+  // Ein echter Link statt window.open: Den blockiert kein Pop-up-Schutz, und er lässt sich auch per Rechtsklick öffnen.
+  const pdfAdresse = `/bewerbung/${bewerbung.id}/druck${unterschreiben ? '' : '?unterschrift=0'}`
 
   return (
     <section id="download" className="space-y-3 rounded-lg border border-gray-200 bg-white p-4">
@@ -72,6 +74,7 @@ export function DownloadKasten({ bewerbung }: { bewerbung: Bewerbung }) {
         </label>
       )}
 
+      <h3 className="text-sm font-semibold">Anschreiben</h3>
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
@@ -81,16 +84,17 @@ export function DownloadKasten({ bewerbung }: { bewerbung: Bewerbung }) {
         >
           {erzeugt ? 'Wird erstellt …' : 'Als Word (.docx)'}
         </button>
-        <button
-          type="button"
-          onClick={alsPdf}
+        <a
+          href={pdfAdresse}
+          target="_blank"
+          rel="noopener"
           className="rounded-md border border-petrol px-4 py-2 text-sm font-medium text-petrol hover:bg-petrol-hell"
         >
-          Anschreiben als PDF
-        </button>
+          Anschreiben als PDF ↗
+        </a>
       </div>
       <p className="text-xs text-gray-500">
-        Verwendet wird der gespeicherte Stand des Anschreibens. Absender und Fußzeile kommen aus deinem Lebenslauf.
+        Das PDF entsteht über den Druckdialog: Es öffnet sich ein neuer Tab, dort bei „Ziel“ „Als PDF speichern“ wählen. Verwendet wird der gespeicherte Stand des Anschreibens. Absender und Fußzeile kommen aus deinem Lebenslauf.
         {hatUnterschrift === false && (
           <>
             {' '}
@@ -103,6 +107,29 @@ export function DownloadKasten({ bewerbung }: { bewerbung: Bewerbung }) {
         )}
       </p>
       {fehler && <p className="text-sm text-red-700">{fehler}</p>}
+
+      <h3 className="pt-2 text-sm font-semibold">Lebenslauf</h3>
+      <div className="flex flex-wrap items-center gap-2">
+        {/* Gibt es eine Fassung für diese Stelle, führt der Link dorthin, sonst zum allgemeinen Lebenslauf. */}
+        <a
+          href={angepasst ? `/bewerbung/${bewerbung.id}/lebenslauf` : '/lebenslauf/druck'}
+          target="_blank"
+          rel="noopener"
+          className="rounded-md border border-petrol px-4 py-2 text-sm font-medium text-petrol hover:bg-petrol-hell"
+        >
+          {angepasst ? 'Lebenslauf zur Stelle als PDF ↗' : 'Lebenslauf als PDF ↗'}
+        </a>
+        {onZumLebenslauf && (
+          <button type="button" onClick={onZumLebenslauf} className="rounded-md border border-gray-300 px-4 py-2 text-sm font-medium hover:bg-gray-50">
+            {angepasst ? 'Ansehen und ändern' : 'An diese Stelle anpassen'}
+          </button>
+        )}
+      </div>
+      <p className="text-xs text-gray-500">
+        {angepasst
+          ? 'Mit dem Profiltext, den du für diese Stelle gespeichert hast. Farbe und Schrift sind dieselben wie im Anschreiben.'
+          : 'Das ist noch dein allgemeiner Lebenslauf. Den Profiltext kannst du an diese Stelle anpassen. Farbe und Schrift sind dieselben wie im Anschreiben.'}
+      </p>
     </section>
   )
 }

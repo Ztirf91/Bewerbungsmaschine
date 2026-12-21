@@ -17,11 +17,14 @@ import type {
   Strecke,
   WeltKarteAnfrage,
   WeltKarteErfolg,
+  Zukunft,
+  ZukunftAnfrage,
 } from '../types'
 import { PFAD_ENTSCHEIDUNGEN, STRECKE_WERTE } from '../types'
 import { kiBasisUrl, kiHeader, KI_FEHLT } from '../lib/kiBasis'
 import { supabase } from '../lib/supabase'
 import { pruefeBildAntwort, pruefeGespraech, pruefeWeltKarte } from './bild'
+import { alsZukunft } from './zukunft'
 
 const ZEITLIMIT_MS = 180_000
 
@@ -222,6 +225,20 @@ export function fragWeltKarte(anfrage: WeltKarteAnfrage): Promise<CoachErgebnis<
       bleibt: 'Die bisherige Karte bleibt stehen.',
       formFehlt: 'Die KI hat geantwortet, aber ohne Weltkarte in der vereinbarten Form.',
       pruefe: pruefeWeltKarte,
+    },
+    anfrage,
+  )
+}
+
+/** Zukunftsprüfung zu einem Ziel: Aufgaben, großes Bild, eigener Vorteil. */
+export function fragZukunft(anfrage: ZukunftAnfrage): Promise<CoachErgebnis<Zukunft>> {
+  return rufe(
+    {
+      pfad: 'coach/zukunft',
+      vertrag: 'supabase/functions/coach/index.ts',
+      bleibt: 'Am Pfad ändert sich nichts.',
+      formFehlt: 'Die KI hat geantwortet, aber ohne Aufgabenliste.',
+      pruefe: alsZukunft,
     },
     anfrage,
   )

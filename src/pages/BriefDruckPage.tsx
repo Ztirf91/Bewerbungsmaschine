@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router'
 import { useAuth } from '../auth/AuthContext'
 import { baueBrief, dateiname, type Brief } from '../lib/brief'
+import { briefStil } from '../lib/briefGestaltung'
 import { ladeBewerbung, ladeProfil, ladeUnterschrift } from '../lib/supabase'
 import { leseUnterschrift, unterschriftGroesse } from '../lib/unterschrift'
 
@@ -84,7 +85,7 @@ export function BriefDruckPage() {
         </button>
       </div>
 
-      <article className="brief-blatt">
+      <article className="brief-blatt" style={briefStil(brief.gestaltung)}>
         <p className="brief-datum">{brief.datum}</p>
         <p className="brief-betreff">{brief.betreff}</p>
         <p>{brief.anrede}</p>

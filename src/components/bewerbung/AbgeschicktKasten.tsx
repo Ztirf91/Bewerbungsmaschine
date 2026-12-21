@@ -5,16 +5,26 @@ import { KANAL_WERTE, type Bewerbung, type Kanal } from '../../types'
 interface Props {
   bewerbung: Bewerbung
   onAbschicken: (kanal: Kanal | null) => Promise<void>
+  /** true direkt nach dem Abschicken: Anschreiben und Lebenslauf gleiten einmal in die Mappe. */
+  feier?: boolean
 }
 
 /** Der Abschluss: ein Knopf, der Status, Datum und die Erinnerung zum Nachfassen setzt. */
-export function AbgeschicktKasten({ bewerbung, onAbschicken }: Props) {
+export function AbgeschicktKasten({ bewerbung, onAbschicken, feier }: Props) {
   const [kanal, setKanal] = useState<Kanal | ''>(bewerbung.kanal ?? '')
   const [speichert, setSpeichert] = useState(false)
 
   if (bewerbung.status !== 'Entwurf') {
     return (
-      <section className="rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-950">
+      <section className="flex items-center gap-4 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-950">
+        {feier && (
+          <div className="mappe" aria-hidden="true">
+            <span className="mappe-blatt" />
+            <span className="mappe-blatt mappe-blatt-zwei" />
+            <span className="mappe-deckel" />
+          </div>
+        )}
+        <div>
         <h2 className="text-lg font-semibold">
           {bewerbung.beworben_am ? `Abgeschickt am ${formatiereDatum(bewerbung.beworben_am)}` : `Status: ${bewerbung.status}`}
         </h2>
@@ -23,6 +33,7 @@ export function AbgeschicktKasten({ bewerbung, onAbschicken }: Props) {
             ? `Nächster Schritt: ${bewerbung.naechster_schritt ?? 'offen'} bis ${formatiereDatum(bewerbung.naechster_schritt_am)}. Der Tracker erinnert dich daran.`
             : 'Unten kannst du den nächsten Schritt, Termine und Notizen festhalten.'}
         </p>
+        </div>
       </section>
     )
   }

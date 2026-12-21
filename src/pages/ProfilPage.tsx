@@ -4,8 +4,10 @@ import { useAuth } from '../auth/AuthContext'
 import { Eingabefeld, eingabeKlassen } from '../components/Eingabefeld'
 import { Ladehinweis } from '../components/Ladehinweis'
 import { LebenslaufBlatt } from '../components/LebenslaufBlatt'
+import { LebenslaufJeBewerbung } from '../components/LebenslaufJeBewerbung'
 import { ProfilfotoKasten } from '../components/ProfilfotoKasten'
 import { UnterschriftKasten } from '../components/UnterschriftKasten'
+import { FarbAuswahl } from '../components/FarbAuswahl'
 import { VorlagenAuswahl } from '../components/VorlagenAuswahl'
 import {
   PROFIL_MAX,
@@ -13,6 +15,7 @@ import {
   erstelleLebenslauf,
   lebenslaufDateiname,
   lebenslaufKontakt,
+  mitFarbe,
   speichereLebenslauf,
 } from '../lib/lebenslauf'
 import { BEISPIEL_KONTAKT, BEISPIEL_LEBENSLAUF, BEISPIEL_NAME, VORLAGEN } from '../lib/lebenslaufVorlagen'
@@ -87,6 +90,8 @@ export function ProfilPage() {
   const [fassungStatus, setFassungStatus] = useState<string | null>(null)
   /** Gewähltes Format. Gilt schon vor dem ersten Erstellen und bleibt danach an der Fassung. */
   const [vorlage, setVorlage] = useState<LebenslaufVorlage>('klassisch')
+  /** Selbst gewählte Hauptfarbe. undefined: die Farbe des Formats. */
+  const [farbe, setFarbe] = useState<string | undefined>(undefined)
   const [fotoUrl, setFotoUrl] = useState<string | null>(null)
   const [fotoBild, setFotoBild] = useState<Blob | null>(null)
 
@@ -117,6 +122,7 @@ export function ProfilPage() {
         const geladen = alsLebenslauf(profil.lebenslauf_json)
         setDokument(geladen)
         if (geladen?.vorlage) setVorlage(geladen.vorlage)
+        setFarbe(geladen?.farbe)
       }
       setLaedt(false)
     })
@@ -230,7 +236,7 @@ export function ProfilPage() {
       return
     }
 
-    const neu = { ...ergebnis.dokument, vorlage }
+    const neu = mitFarbe({ ...ergebnis.dokument, vorlage }, farbe)
     const fassung = await speichereLebenslauf(userId, neu)
     setErzeugt(false)
     setDokument(neu)
@@ -266,13 +272,34 @@ export function ProfilPage() {
   async function vorlageWaehlen(neu: LebenslaufVorlage) {
     setVorlage(neu)
     if (!dokument) return
-    await fassungSichern({ ...dokument, vorlage: neu }, 'Format gespeichert.')
+    await fassungSichern(mitFarbe({ ...dokument, vorlage: neu }, farbe), 'Format gespeichert.')
+  }
+
+  async function farbeWaehlen(neu: string | undefined) {
+    setFarbe(neu)
+    if (!dokument) return
+    await fassungSichern(mitFarbe({ ...dokument, vorlage }, neu), 'Farbe gespeichert.')
   }
 
   async function alsPdf() {
     if (!dokument) return
-    if (fassungGeaendert && !(await fassungSichern(dokument, 'Gespeichert.'))) return
-    window.open('/lebenslauf/druck', '_blank', 'noopener')
+    if (!fassungGeaendert) {
+      window.open('/lebenslauf/druck', '_blank', 'noopener')
+      return
+    }
+    // Den Tab sofort beim Klick öffnen und erst danach speichern: Öffnet man ihn erst nach dem Speichern,
+    // hält der Browser das für ein Pop-up und blockiert es.
+    const tab = window.open('', '_blank')
+    if (!(await fassungSichern(dokument, 'Gespeichert.'))) {
+      tab?.close()
+      return
+    }
+    if (tab) {
+      tab.opener = null
+      tab.location.href = '/lebenslauf/druck'
+    } else {
+      setMeldung({ art: 'fehler', text: 'Der Browser hat das neue Fenster blockiert. Erlaube Pop-ups für diese Seite und klick noch einmal auf „Als PDF“.' })
+    }
   }
 
   async function alsWord() {
@@ -286,8 +313,17 @@ export function ProfilPage() {
         fotoBild ? await profilfotoBytes(fotoBild) : null,
       )
       speichereDatei(blob, lebenslaufDateiname(formular.vollname, 'docx'))
-    } catch {
-      setMeldung({ art: 'fehler', text: 'Die Word-Datei konnte nicht erstellt werden. Bitte noch einmal versuchen.' })
+    } catch (grund) {
+      console.error('Word-Export Lebenslauf', grund)
+      const nachricht = grund instanceof Error ? grund.message : String(grund)
+      // Häufigster Grund: Die App wurde aktualisiert, während die Seite offen war. Dann fehlt der Baustein für Word.
+      const veraltet = /dynamically imported module|module script|Failed to fetch|Loading chunk/i.test(nachricht)
+      setMeldung({
+        art: 'fehler',
+        text: veraltet
+          ? 'Die App wurde inzwischen aktualisiert, deshalb fehlt dieser Seite der Baustein für Word. Lade die Seite neu (Strg+F5) und klick noch einmal. Dein Text ist gespeichert.'
+          : `Die Word-Datei konnte nicht erstellt werden (${nachricht.slice(0, 120)}). Lade die Seite neu und versuch es noch einmal. Als Ausweg geht „Als PDF“.`,
+      })
     } finally {
       setWordLaeuft(false)
     }
@@ -329,7 +365,15 @@ export function ProfilPage() {
             wert={vorlage}
             gesperrt={fassungSpeichert || erzeugt}
             fotoUrl={fotoUrl}
+            farbe={farbe}
             onWahl={(neu) => void vorlageWaehlen(neu)}
+          />
+          <FarbAuswahl
+            wert={farbe}
+            standard={VORLAGEN[vorlage].akzent}
+            gesperrt={fassungSpeichert || erzeugt}
+            onWahl={(neu) => void farbeWaehlen(neu)}
+            onVorschau={setFarbe}
           />
           <div className="flex flex-wrap items-end justify-between gap-2">
             <div>
@@ -344,7 +388,7 @@ export function ProfilPage() {
             <LebenslaufBlatt
               name={dokument ? formular.vollname.trim() : BEISPIEL_NAME}
               kontakt={dokument ? kontakt : BEISPIEL_KONTAKT}
-              dokument={{ ...(dokument ?? BEISPIEL_LEBENSLAUF), vorlage }}
+              dokument={mitFarbe({ ...(dokument ?? BEISPIEL_LEBENSLAUF), vorlage }, farbe)}
               fotoUrl={fotoUrl}
             />
           </div>
@@ -529,13 +573,25 @@ export function ProfilPage() {
               >
                 {wordLaeuft ? 'Wird erstellt …' : 'Als Word (.docx)'}
               </button>
+              {/* Ohne ungespeicherte Änderung ein echter Link: Den blockiert kein Browser und er kann nicht still scheitern. */}
+              {!fassungGeaendert && (
+                <a
+                  href="/lebenslauf/druck"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-md border border-petrol px-4 py-2 text-sm font-medium text-petrol hover:bg-petrol-hell"
+                >
+                  Als PDF ↗
+                </a>
+              )}
               <button
                 type="button"
+                hidden={!fassungGeaendert}
                 onClick={() => void alsPdf()}
                 disabled={fassungSpeichert}
                 className="rounded-md border border-petrol px-4 py-2 text-sm font-medium text-petrol hover:bg-petrol-hell"
               >
-                Als PDF
+                Speichern und als PDF
               </button>
             </div>
           </div>
@@ -543,6 +599,8 @@ export function ProfilPage() {
       </section>
 
       {/* Eigener Bereich außerhalb des Formulars: Die Unterschrift wird sofort gespeichert. */}
+      <LebenslaufJeBewerbung />
+
       {userId && <UnterschriftKasten userId={userId} />}
     </div>
   )

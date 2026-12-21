@@ -22,8 +22,6 @@ export function useBewegungReduziert() {
   )
 }
 
-const RAND = 'radial-gradient(ellipse 72% 74% at 50% 50%, black 82%, transparent 100%)'
-
 /** Wege der Lichtpunkte durch die Glasrohre: Trichter → Scanner, Scanner → Ausgabe. */
 const ROHR_LINKS = 'M 515 372 L 515 300 A 52 52 0 0 1 567 248 L 600 248'
 const ROHR_BOGEN = 'M 920 95 A 62 62 0 0 1 1044 95 L 1044 172'
@@ -42,14 +40,10 @@ export function MaschinenBild({ arbeitet = false, children }: Props) {
 
   return (
     <div className="relative w-full" style={{ aspectRatio: `${BILD_BREITE} / ${BILD_HOEHE}` }}>
-      {/* Weicher Rand: Der Bildhintergrund wird zur Mitte hin minimal heller – so sieht man keine Kante zur Seite. */}
-      <img
-        src="/media/maschine.webp"
-        alt=""
-        className="absolute inset-0 h-full w-full select-none"
-        draggable={false}
-        style={{ maskImage: RAND, WebkitMaskImage: RAND }}
-      />
+      {/* Warmer Schein hinter der Maschine: In der dunklen Werkstatt ist sie die Lichtquelle. */}
+      <div className={`m-schein ${arbeitet ? 'm-schein-stark' : ''}`} aria-hidden="true" />
+      {/* Freigestelltes Bild mit durchsichtigem Hintergrund und eigenem Schatten (aus maschine.webp erzeugt). */}
+      <img src="/media/maschine-frei.webp" alt="" className="absolute inset-0 h-full w-full select-none" draggable={false} />
 
       <svg
         viewBox={`0 0 ${BILD_BREITE} ${BILD_HOEHE}`}

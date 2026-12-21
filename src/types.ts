@@ -31,6 +31,8 @@ export interface LebenslaufDokument {
   sprachen: string[]
   /** Gestaltung für Vorschau, PDF und Word. Fehlt sie, gilt „klassisch“. */
   vorlage?: LebenslaufVorlage
+  /** Selbst gewählte Hauptfarbe als #rrggbb. Fehlt sie, gilt die Farbe des Formats. */
+  farbe?: string
 }
 
 /** Eine Zeile der Tabelle `profile` (genau eine pro Nutzer). */
@@ -438,6 +440,33 @@ export interface Idee {
   etappen: Etappe[]
   /** Der Absatz oben auf dem Lebenslauf, zugeschnitten auf dieses Ziel. Leer = der allgemeine Absatz gilt. */
   profiltext: string
+  /** Zukunftsprüfung der KI zu diesem Ziel. Fehlt, solange keine gemacht wurde oder die Spalte noch nicht existiert. */
+  zukunft?: Zukunft | null
+}
+
+export const ZUKUNFT_LAGEN = ['ki_uebernimmt', 'ki_hilft', 'bleibt'] as const
+export type ZukunftLage = (typeof ZUKUNFT_LAGEN)[number]
+
+/** Was die KI zur Zukunft einer Arbeit einschätzt. Nur zur Information, nichts wird danach gewichtet. */
+export interface ZukunftInhalt {
+  /** Wohin sich diese Art Arbeit bewegt, in wenigen Sätzen. */
+  grosses_bild: string
+  /** Ein Satz: eher einzelne Aufgabe oder Bündel. */
+  einordnung: string
+  aufgaben: { aufgabe: string; lage: ZukunftLage; warum: string }[]
+  dein_vorteil: string[]
+  hebel: string[]
+  offen: string[]
+}
+
+export interface Zukunft extends ZukunftInhalt {
+  erstellt_am: string
+}
+
+export interface ZukunftAnfrage {
+  idee: Pick<Idee, 'titel' | 'a_satz' | 'stern_satz' | 'welt_satz'>
+  staerken: string[]
+  erfahrung: string
 }
 
 /** Ein Abschnitt des Wegs zum Stern. */

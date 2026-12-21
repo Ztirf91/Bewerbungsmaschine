@@ -33,7 +33,18 @@ export async function erzeugeLebenslaufWord(
   const { AlignmentType, BorderStyle, Document, ImageRun, Packer, Paragraph, ShadingType, Table, TableCell, TableRow, TextRun, WidthType } =
     await import('docx')
 
-  const stil = VORLAGEN[dokument.vorlage ?? 'klassisch'].word
+  const grund = VORLAGEN[dokument.vorlage ?? 'klassisch'].word
+  // Selbst gewählte Farbe ersetzt die Hauptfarbe des Formats: Kopfband und Seitenleiste, sonst Name und Überschriften.
+  // In der Seitenleiste bleibt der Akzent (Messington) stehen, er ist dort die Zweitfarbe.
+  const eigene = dokument.farbe?.replace('#', '').toUpperCase()
+  const stil = !eigene
+    ? grund
+    : {
+        ...grund,
+        akzent: grund.seitenleiste ? grund.akzent : eigene,
+        kopfFuellung: grund.kopfFuellung ? eigene : undefined,
+        seitenleiste: grund.seitenleiste ? eigene : undefined,
+      }
   const seitenleisteFarbe = stil.seitenleisteText ?? '165451'
   const inhalt = 17 * CM
   const ohneRand = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' }

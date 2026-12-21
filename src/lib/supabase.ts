@@ -235,6 +235,25 @@ export async function setzeNaechstenSchritt(id: string, schritt: string | null, 
   return { bewerbung: data as BewerbungKurz | null, error }
 }
 
+/** Eine Bewerbung mit dem Profiltext, der für sie in den Lebenslauf geschrieben wurde (leer, wenn noch keiner). */
+export interface LebenslaufFassungZeile {
+  id: string
+  firma: string
+  stelle: string
+  profiltext: string | null
+}
+
+/** Die letzten Bewerbungen mit Stellenanzeige, für die Übersicht auf der Lebenslauf-Seite. */
+export async function ladeLebenslaufFassungen() {
+  const { data, error } = await supabase
+    .from('bewerbungen')
+    .select('id, firma, stelle, profiltext:lebenslauf_json->>kurzprofil')
+    .not('job_text', 'is', null)
+    .order('erstellt_am', { ascending: false })
+    .limit(20)
+  return { zeilen: (data ?? []) as LebenslaufFassungZeile[], error }
+}
+
 /**
  * Löscht mehrere Bewerbungen auf einmal. RLS sorgt dafür, dass es nur die eigenen trifft.
  * Gibt zurück, welche wirklich gelöscht wurden: Fehlt das Recht zum Löschen, meldet die Datenbank
