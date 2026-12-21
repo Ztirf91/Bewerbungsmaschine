@@ -35,7 +35,9 @@ interface Props {
 
 export function MaschinenBild({ arbeitet = false, children }: Props) {
   const reduziert = useBewegungReduziert()
-  const bewegt = arbeitet && !reduziert
+  // Auch im Ruhezustand lebt die Maschine leicht: langsames Pulsieren der Lampen, ab und zu ein Schimmer über dem Glas.
+  // Lichtpunkte, Bahnen und Funkeln gibt es weiter nur, während die KI arbeitet.
+  const bewegt = !reduziert
   const klassen = ['m-licht', arbeitet ? 'm-arbeitet' : '', bewegt ? 'm-bewegt' : ''].join(' ')
 
   return (
