@@ -188,20 +188,6 @@
 .hauptaktion:not(:disabled):active {background: var(--accent-active)}
 .hauptaktion:disabled {opacity: .7}
 .freigabe-info {font-size: .875rem; color: var(--foreground-subtle); margin-top: 1rem}
-.versprechen {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: .625rem 2rem;
-  margin-top: 2.5rem;
-  padding-top: 1.5rem;
-  border-top: 1px solid var(--border);
-  font-size: .9375rem;
-  font-weight: 500;
-  color: var(--foreground-muted);
-}
-.versprechen li {display: flex; align-items: center; gap: .5rem}
-.versprechen svg {color: var(--accent-hover)}
 .einblick {background: var(--surface); border-block: 1px solid var(--border)}
 .einblick, .zugang {padding-block: var(--section-space)}
 .einstieg h2 {font-size: var(--section); margin-top: 1.5rem; line-height: 1.1}
@@ -238,9 +224,6 @@ footer.startkopf {border-top: 1px solid var(--border); border-bottom: 0}
   .vorspann {margin-top: 1rem}
   .botschaft .aktionen {margin-top: 1.5rem}
   .rundgang, .zugang {grid-template-columns: 1fr}
-  .versprechen {flex-direction: column; align-items: flex-start; width: fit-content; margin: 1.75rem auto 0; text-align: left}
-  .versprechen li {align-items: flex-start}
-  .versprechen svg {margin-top: .2em}
   .rundgang {margin-top: 1.75rem}
   .rundgang [role=group] {display: grid; grid-template-columns: repeat(2, 1fr); gap: .5rem}
   .rundgang button {padding: .625rem; gap: .5rem; font-size: .9375rem; border: 1px solid var(--border); border-radius: var(--radius-md)}

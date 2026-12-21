@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { ArrowDown, ArrowRight, ArrowUp, Check, ChevronRight, Compass, FileText, ListChecks, MessagesSquare, PenLine, Search } from 'lucide-react'
+import { ArrowDown, ArrowRight, ArrowUp, ChevronRight, Compass, FileText, ListChecks, MessagesSquare, PenLine, Search } from 'lucide-react'
 import { Marke } from '../components/Marke'
 import { MaschinenBild } from '../maschine/MaschinenBild'
 
@@ -12,8 +12,6 @@ const schritte = [
   { icon: ListChecks, name: 'Tracker', bild: 'tracker', titel: 'Wann lohnt sich Nachfragen?', text: 'Halte fest, was du abgeschickt hast und welche Antwort kam. Im Tracker siehst du offene Fristen, Gesprächstermine und deinen nächsten Schritt.' },
   { icon: MessagesSquare, name: 'Bewerbungsgespräch', bild: 'gespraech', titel: 'Wie erzählst du davon?', text: 'Plane deine Vorbereitung nach der Zeit, die dir bleibt. Übe im schriftlichen Probegespräch, erhalte Rückmeldung zu deinen Antworten und halte danach fest, was du gelernt hast.' },
 ]
-
-const versprechen = ['Nichts wird automatisch verschickt', 'Anschreiben und Lebenslauf als Word und PDF', 'Mehrere Jobbörsen in einer Suche']
 
 function Anfrage() {
   return <Link className="hauptaktion" to="/login?modus=registrieren">Zugang anfragen <ArrowRight size={19} /></Link>
@@ -44,9 +42,6 @@ export function StartPage() {
               <a href="#einblick">So funktioniert’s <ArrowDown size={17} /></a>
             </div>
             <p className="freigabe-info">Der Betreiber schaltet deinen Zugang einmalig frei.</p>
-            <ul className="versprechen">
-              {versprechen.map(punkt => <li key={punkt}><Check size={17} />{punkt}</li>)}
-            </ul>
           </div>
         </section>
 
