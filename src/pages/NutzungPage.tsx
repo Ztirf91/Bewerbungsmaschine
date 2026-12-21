@@ -24,6 +24,7 @@ const PFAD_NAME: Record<string, string> = {
   'gespraech/fragen': 'Gesprächsfragen',
   'gespraech/rueckmeldung': 'Gesprächsrückmeldung',
   'gespraech/geschichte': 'Beispielgeschichte',
+  'gespraech/abschrift': 'Antwort eingesprochen',
 }
 
 interface Summe {

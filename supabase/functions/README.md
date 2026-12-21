@@ -9,7 +9,7 @@ Die App ruft dieselben Pfade wie früher bei n8n auf:
 | `coach/sitzung`, `coach/bild`, `coach/welt-karte`, `coach/pfad`, `coach/pfad-pruefung`, `coach/konflikte`, `coach/gespraech`, `coach/strategie` | `coach` |
 | `zugang/melden`, `zugang/entscheiden` | `zugang` |
 | `stellen/suche`, `stellen/details`, `stellen/begriffe`, `stellen/einordnen` | `stellen` |
-| `gespraech/fragen`, `gespraech/rueckmeldung`, `gespraech/geschichte` | `gespraech` |
+| `gespraech/fragen`, `gespraech/rueckmeldung`, `gespraech/geschichte`, `gespraech/abschrift` | `gespraech` |
 
 `stellen/suche` und `stellen/details` rufen keine KI, sondern die öffentliche Jobsuche der Bundesagentur für Arbeit (`rest.arbeitsagentur.de`, Kennung `jobboerse-jobsuche`, siehe https://github.com/bundesAPI/jobsuche-api). Die Schnittstelle ist nicht offiziell dokumentiert und kann sich ändern. Antwortet sie anders als erwartet, zeigt die Stellensuche eine Meldung, der Rest der App läuft weiter.
 
@@ -34,6 +34,7 @@ supabase secrets set OPENAI_API_KEY=sk-...
 # Das Anschreiben selbst nutzt gpt-6.1-terra.
 # supabase secrets set OPENAI_MODEL=gpt-6-luna
 # supabase secrets set OPENAI_MODEL_ANSCHREIBEN=gpt-6.1-terra
+# supabase secrets set OPENAI_MODEL_ABSCHRIFT=gpt-transcribe
 ```
 
 Oder im Dashboard: **Project Settings → Edge Functions → Secrets**.
@@ -52,6 +53,8 @@ supabase functions deploy zugang
 ```
 
 `bewerbung` und `coach` müssen nach dem Update vom 18.12.2026 neu deployed werden (Pfad-Zuordnung, Pfad-Prüfung, Rangfolge). Nach dem Modellwechsel auf gpt-6-luna / gpt-6.1-terra alle fünf KI-Functions neu deployen. Nach dem Einbau der Nutzungszählung ebenfalls alle fünf neu deployen: Jeder erfolgreiche KI-Aufruf schreibt Tokens und geschätzte Kosten nach `ki_nutzung`.
+
+`gespraech` muss nach dem 21.12.2026 neu deployed werden: Die Route `gespraech/abschrift` wandelt eine eingesprochene Antwort im Probegespräch in Text um (`gpt-transcribe`, abgerechnet nach Minuten, gezählt in `ki_nutzung` und im Tageslimit). Die Aufnahme wird nicht gespeichert und nicht geloggt.
 
 ## 3. App umstellen
 

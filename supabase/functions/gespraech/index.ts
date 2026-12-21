@@ -1,8 +1,10 @@
-// Edge Function: gespraech/fragen, gespraech/rueckmeldung, gespraech/geschichte
+// Edge Function: gespraech/fragen, gespraech/rueckmeldung, gespraech/geschichte, gespraech/abschrift
 // Probegespräch zu einer Bewerbung und Hilfe beim Ordnen von Beispielgeschichten. Gespeichert wird hier nichts.
+// abschrift wandelt eine eingesprochene Antwort in Text um. Die Aufnahme wird weder gespeichert noch geloggt.
 
 import { antwort, bediene, fehler, ladeProfil, text, type Kontext } from '../_shared/http.ts'
 import { kiJson } from '../_shared/ki.ts'
+import { kostenUsdAudio, merkeNutzung } from '../_shared/nutzung.ts'
 
 const FRAGEN_PROMPT = `Du bereitest eine Person auf ein Vorstellungsgespräch in Deutschland vor. Du schreibst die Fragen, die in diesem Gespräch für diese Stelle wahrscheinlich kommen – nicht die Liste, die in jedem Ratgeber steht.
 Du bekommst die Stellenanzeige, die Analyse (Zuordnung Anforderung ↔ Beleg, Lücken), den Lebenslauf und die Titel der Beispielgeschichten, die die Person schon gesammelt hat.
@@ -51,7 +53,7 @@ fehlt: Eine Frage, die die größte Lücke schließt (meist: was genau hast du g
 Sprich die Sprache der Person. Mach aus einem einfachen Erlebnis kein Managementprojekt.
 Antworte nur mit JSON: { "titel": "", "situation": "", "aufgabe": "", "handlung": "", "ergebnis": "", "themen": [""], "fehlt": "" }`
 
-bediene({ fragen, rueckmeldung, geschichte })
+bediene({ fragen, rueckmeldung, geschichte, abschrift })
 
 function alsObjekt(wert: unknown): Record<string, unknown> {
   return typeof wert === 'object' && wert !== null && !Array.isArray(wert) ? (wert as Record<string, unknown>) : {}
@@ -143,4 +145,94 @@ async function geschichte(k: Kontext): Promise<Response> {
   }
   const roh = await kiJson(GESCHICHTE_PROMPT, { erzaehlung: notiz })
   return antwort(200, roh)
+}
+
+// ---------- Eingesprochene Antwort ----------
+
+const MODELL_ABSCHRIFT = Deno.env.get('OPENAI_MODEL_ABSCHRIFT') ?? 'gpt-transcribe'
+/** Obergrenze der Aufnahme in Base64-Zeichen (rund 6 MB Audio). Drei Minuten Sprache liegen weit darunter. */
+const AUDIO_MAX_ZEICHEN = 8_000_000
+const AUDIO_MAX_SEKUNDEN = 300
+/** Erlaubte Formate und die Dateiendung, an der OpenAI das Format erkennt. */
+const AUDIO_ENDUNG: Record<string, string> = {
+  'audio/webm': 'webm',
+  'audio/mp4': 'mp4',
+  'audio/ogg': 'ogg',
+  'audio/wav': 'wav',
+  'audio/mpeg': 'mp3',
+}
+
+async function schreibeAb(datei: Blob, schluessel: string, mitSprache: boolean): Promise<Response> {
+  const formular = new FormData()
+  formular.append('file', datei, `antwort.${AUDIO_ENDUNG[datei.type]}`)
+  formular.append('model', MODELL_ABSCHRIFT)
+  formular.append('response_format', 'json')
+  if (mitSprache) formular.append('languages[]', 'de')
+  return await fetch('https://api.openai.com/v1/audio/transcriptions', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${schluessel}` },
+    body: formular,
+    signal: AbortSignal.timeout(90_000),
+  })
+}
+
+async function abschrift(k: Kontext): Promise<Response> {
+  const typ = text(k.body.typ, 60).split(';')[0]!.trim().toLowerCase()
+  const roh = typeof k.body.audio === 'string' ? k.body.audio : ''
+  if (!AUDIO_ENDUNG[typ]) {
+    return fehler(400, 'format', 'Dieses Aufnahmeformat wird nicht unterstützt. Tipp deine Antwort bitte ein.')
+  }
+  if (roh.length < 1_000) return fehler(400, 'zu_wenig_angaben', 'Die Aufnahme war leer. Bitte noch einmal sprechen.')
+  if (roh.length > AUDIO_MAX_ZEICHEN) {
+    return fehler(400, 'zu_lang', 'Die Aufnahme ist zu lang. Sprich höchstens drei Minuten am Stück.')
+  }
+
+  let datei: Blob
+  try {
+    const binaer = atob(roh)
+    const daten = new Uint8Array(binaer.length)
+    for (let i = 0; i < binaer.length; i++) daten[i] = binaer.charCodeAt(i)
+    datei = new Blob([daten], { type: typ })
+  } catch {
+    return fehler(400, 'ungueltig', 'Die Aufnahme war nicht lesbar. Bitte noch einmal sprechen.')
+  }
+
+  const schluessel = Deno.env.get('OPENAI_API_KEY')
+  if (!schluessel) throw new Error('Secret OPENAI_API_KEY fehlt')
+
+  // Mit Sprachhinweis „de“. Lehnt die Schnittstelle das Feld ab, noch einmal ohne: Dann erkennt das Modell die Sprache selbst.
+  let res = await schreibeAb(datei, schluessel, true)
+  if (res.status === 400) {
+    await res.body?.cancel()
+    res = await schreibeAb(datei, schluessel, false)
+  }
+  if (!res.ok) {
+    let extra = ''
+    try {
+      const meldung = await res.json()
+      if (typeof meldung?.error?.message === 'string') extra = `: ${meldung.error.message}`
+    } catch {
+      // Ohne lesbare Fehlermeldung bleibt der Status.
+    }
+    throw new Error(`OpenAI (Abschrift) antwortet mit ${res.status}${extra}`)
+  }
+  const ergebnis = await res.json()
+
+  // Abgerechnet wird nach Minuten. Meldet OpenAI die Dauer nicht, gilt die Angabe des Browsers,
+  // nach unten begrenzt durch die Dateigröße, damit eine zu klein gemeldete Dauer das Tageslimit nicht aushebelt.
+  const gemeldet = Number(ergebnis?.usage?.seconds)
+  const ausBrowser = Math.max(Number(k.body.sekunden) || 0, datei.size / 40_000, 1)
+  const sekunden = Math.min(AUDIO_MAX_SEKUNDEN, Math.ceil(Number.isFinite(gemeldet) && gemeldet > 0 ? gemeldet : ausBrowser))
+  await merkeNutzung(
+    MODELL_ABSCHRIFT,
+    Number(ergebnis?.usage?.input_tokens) || 0,
+    Number(ergebnis?.usage?.output_tokens) || 0,
+    kostenUsdAudio(MODELL_ABSCHRIFT, sekunden),
+  )
+
+  const gesprochen = text(ergebnis?.text, 4_000)
+  if (!gesprochen) {
+    return fehler(400, 'nichts_gehoert', 'In der Aufnahme war nichts zu verstehen. Sprich näher am Mikrofon und versuch es noch einmal.')
+  }
+  return antwort(200, { text: gesprochen, sekunden })
 }

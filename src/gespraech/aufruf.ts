@@ -70,6 +70,33 @@ export function holeRueckmeldung(anfrage: {
   )
 }
 
+export interface Abschrift {
+  text: string
+  sekunden: number
+}
+
+function pruefeAbschrift(wert: unknown): Abschrift | null {
+  if (typeof wert !== 'object' || wert === null) return null
+  const roh = wert as Record<string, unknown>
+  const text = typeof roh.text === 'string' ? roh.text.trim() : ''
+  if (!text) return null
+  return { text, sekunden: Math.max(1, Math.round(Number(roh.sekunden) || 0)) }
+}
+
+/** Wandelt eine eingesprochene Antwort in Text um. audio ist Base64, typ der MIME-Typ der Aufnahme. */
+export function holeAbschrift(anfrage: { audio: string; typ: string; sekunden: number }): Promise<CoachErgebnis<Abschrift>> {
+  return rufe(
+    {
+      pfad: 'gespraech/abschrift',
+      vertrag: VERTRAG,
+      bleibt: 'Was schon im Feld steht, bleibt. Du kannst deine Antwort auch tippen.',
+      formFehlt: 'Der Dienst hat geantwortet, aber ohne Text.',
+      pruefe: pruefeAbschrift,
+    },
+    anfrage,
+  )
+}
+
 export function ordneGeschichte(notiz: string): Promise<CoachErgebnis<GeschichteEntwurf>> {
   return rufe(
     {

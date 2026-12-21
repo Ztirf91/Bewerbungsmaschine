@@ -24,8 +24,20 @@ export function kostenUsd(modell: string, tokensEin: number, tokensAus: number):
   return (tokensEin * preis.ein + tokensAus * preis.aus) / 1_000_000
 }
 
-/** Schreibt eine Zeile. Schlägt das Speichern fehl, läuft der KI-Aufruf trotzdem weiter. */
-export async function merkeNutzung(modell: string, tokensEin: number, tokensAus: number) {
+/** Umwandlung von Sprache in Text: Listenpreis in USD je Minute Aufnahme. */
+const PREISE_JE_MINUTE: Record<string, number> = {
+  'gpt-transcribe': 0.0045,
+}
+
+export function kostenUsdAudio(modell: string, sekunden: number): number {
+  return ((PREISE_JE_MINUTE[modell] ?? 0) * sekunden) / 60
+}
+
+/**
+ * Schreibt eine Zeile. Schlägt das Speichern fehl, läuft der KI-Aufruf trotzdem weiter.
+ * kosten: fester Betrag für Aufrufe, die nicht nach Tokens abgerechnet werden (Audio nach Minuten).
+ */
+export async function merkeNutzung(modell: string, tokensEin: number, tokensAus: number, kosten?: number) {
   const kontext = nutzungSpeicher.getStore()
   if (!kontext) return
   const { error } = await kontext.admin.from('ki_nutzung').insert({
@@ -35,7 +47,7 @@ export async function merkeNutzung(modell: string, tokensEin: number, tokensAus:
     modell,
     tokens_ein: tokensEin,
     tokens_aus: tokensAus,
-    kosten_usd: kostenUsd(modell, tokensEin, tokensAus),
+    kosten_usd: kosten ?? kostenUsd(modell, tokensEin, tokensAus),
   })
   if (error) console.error('ki_nutzung', error.message)
 }

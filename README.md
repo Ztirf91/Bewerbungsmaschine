@@ -12,7 +12,7 @@ Web-App für die ganze Jobsuche: Berufsorientierung nach Tim Urbans „How to Pi
 | Lebenslauf | `/lebenslauf` | Fünf Formate zur Auswahl und Vorschau, Profilfoto, Lebenslauf-Text (PDF wird im Browser ausgelesen), Ergänzungen, gesetzter Lebenslauf, Unterschrift |
 | Karrierecoach | `/coach` | Offenes Gespräch mit dem Coach (mit Merkzettel als Gedächtnis), Bild von dir, freiwillige Rangfolge der Wünsche, Richtungen als Strecken, Weltkarte je Ziel, bis zu drei Pfade mit Hypothese, Test, Abbruchkriterium und Pfad-Prüfung |
 | Stellensuche | `/stellensuche` | Sucht je Pfad von selbst und gleichzeitig in der Jobsuche der Bundesagentur für Arbeit, bei Arbeitnow und (wenn eingerichtet) bei Adzuna und Jooble. Die KI wählt die drei besten Treffer aus und blendet Unpassendes aus. Mit Vorschau, Merkliste und Filtern. Fertige Suchlinks zu StepStone, Indeed, LinkedIn, XING und Google Jobs. Übergibt die Anzeige an „Neue Bewerbung“ |
-| Gespräch | `/gespraech` | Vorbereitungsplan, Probegespräch mit Rückmeldung, Beispielgeschichten, Nachbereitung |
+| Gespräch | `/gespraech` | Vorbereitungsplan, Probegespräch mit Rückmeldung (Antworten tippen oder einsprechen), Beispielgeschichten, Nachbereitung |
 | Nutzung | `/nutzung` | Tokens und geschätzte Kosten der eigenen KI-Aufrufe. Admins sehen alle Nutzer. |
 
 ## Aufbau

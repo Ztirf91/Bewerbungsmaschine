@@ -3,8 +3,19 @@ import { feld, knopf, knopfLeise } from '../coach/klassen'
 import { useKiAuswertung } from '../coach/kiAuswertung'
 import { useMaschinenArbeit } from '../maschine/maschine'
 import type { FrageArt, Geschichte, GespraechKurz, Uebung, UebungAntwort, UebungRueckmeldung } from '../types'
-import { holeFragen, holeRueckmeldung } from './aufruf'
+import { holeAbschrift, holeFragen, holeRueckmeldung } from './aufruf'
 import { alsUebung, gespraechHinweis, speichereUebung } from './daten'
+import {
+  alsBase64,
+  AUFNAHME_MAX_SEKUNDEN,
+  kannAufnehmen,
+  kannVorlesen,
+  leseVor,
+  minuten,
+  stoppeVorlesen,
+  useAufnahme,
+  type Aufnahme,
+} from './sprache'
 
 const ART_NAME: Record<FrageArt, string> = {
   einstieg: 'Einstieg',
@@ -32,13 +43,21 @@ export function Probegespraech({ eintrag, geschichten, onGespeichert, onZuGeschi
   const [uebung, setUebung] = useState<Uebung | null>(() => alsUebung(eintrag.uebung))
   const [nr, setNr] = useState(() => ersteOffene(alsUebung(eintrag.uebung)))
   const [entwuerfe, setEntwuerfe] = useState<Record<string, string>>({})
-  const [arbeit, setArbeit] = useState<null | 'fragen' | 'rueckmeldung'>(null)
+  const [arbeit, setArbeit] = useState<null | 'fragen' | 'rueckmeldung' | 'abschrift'>(null)
   const [fehler, setFehler] = useState<string | null>(null)
+  /** Je Frage: wie lange zuletzt gesprochen wurde und wie viele Wörter dabei herauskamen. Gilt bis zum Neuladen. */
+  const [gesprochen, setGesprochen] = useState<Record<string, { sekunden: number; woerter: number }>>({})
+  const [liestVor, setLiestVor] = useState(false)
+  const aufnahme = useAufnahme(setFehler)
 
   useMaschinenArbeit(
     'probegespraech',
     arbeit !== null,
-    arbeit === 'fragen' ? 'Die Fragen fürs Gespräch werden vorbereitet …' : 'Deine Antwort wird gelesen …',
+    arbeit === 'fragen'
+      ? 'Die Fragen fürs Gespräch werden vorbereitet …'
+      : arbeit === 'abschrift'
+        ? 'Deine Aufnahme wird in Text umgewandelt …'
+        : 'Deine Antwort wird gelesen …',
   )
 
   async function sichern(neu: Uebung): Promise<boolean> {
@@ -72,10 +91,10 @@ export function Probegespraech({ eintrag, geschichten, onGespeichert, onZuGeschi
       <section className="space-y-3 rounded-lg border border-gray-200 bg-white p-4 text-sm">
         <h3 className="font-semibold">Probegespräch</h3>
         <p className="text-gray-700">
-          Übe sieben mögliche Fragen zu dieser Stelle. Schreib auf, was du im Gespräch sagen würdest.
-          Zu jeder Antwort bekommst du Hinweise und einen Formulierungsvorschlag.
+          Übe sieben mögliche Fragen zu dieser Stelle. Sprich deine Antwort ein oder schreib auf, was du im Gespräch
+          sagen würdest. Zu jeder Antwort bekommst du Hinweise und einen Formulierungsvorschlag.
         </p>
-        <p className="text-gray-600">Sprich deine erste Antwort laut aus.</p>
+        <p className="text-gray-600">Du kannst dir jede Frage vorlesen lassen und wie im Gespräch laut antworten.</p>
         {fehler && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-red-900">{fehler}</p>}
         <button type="button" onClick={() => void starten()} disabled={arbeit !== null} className={knopf}>
           {arbeit === 'fragen' ? 'Fragen werden vorbereitet …' : 'Probegespräch starten'}
@@ -110,10 +129,55 @@ export function Probegespraech({ eintrag, geschichten, onGespeichert, onZuGeschi
     await sichern({ ...uebung, antworten: [...uebung.antworten.filter((antwort) => antwort.frage_id !== frage.id), neu] })
   }
 
+  /** Die fertige Aufnahme wird zu Text und hinten an den Entwurf der Frage gehängt. */
+  async function schreibeAb(fertig: Aufnahme) {
+    setArbeit('abschrift')
+    setFehler(null)
+    let audio: string
+    try {
+      audio = await alsBase64(fertig.blob)
+    } catch {
+      setArbeit(null)
+      setFehler('Die Aufnahme konnte nicht gelesen werden. Bitte noch einmal sprechen.')
+      return
+    }
+    const ergebnis = werteAus(await holeAbschrift({ audio, typ: fertig.blob.type, sekunden: fertig.sekunden }))
+    setArbeit(null)
+    if (ergebnis.fehler !== null) {
+      setFehler(ergebnis.fehler)
+      return
+    }
+    const neuerText = ergebnis.daten.text
+    setEntwuerfe((alt) => {
+      const bisher = (alt[frage.id] ?? gespeichert?.antwort ?? '').trim()
+      return { ...alt, [frage.id]: (bisher ? `${bisher} ${neuerText}` : neuerText).slice(0, 4000) }
+    })
+    setGesprochen((alt) => ({
+      ...alt,
+      [frage.id]: { sekunden: fertig.sekunden, woerter: neuerText.split(/\s+/).filter(Boolean).length },
+    }))
+  }
+
+  function vorlesen() {
+    if (liestVor) {
+      stoppeVorlesen()
+      setLiestVor(false)
+      return
+    }
+    setLiestVor(true)
+    leseVor(frage.frage, () => setLiestVor(false))
+  }
+
   function gehe(zu: number) {
+    stoppeVorlesen()
+    setLiestVor(false)
     setNr(Math.max(0, Math.min(uebung!.fragen.length - 1, zu)))
     setFehler(null)
   }
+
+  const gesperrt = arbeit !== null || aufnahme.laeuft
+  const sprechzeit = gesprochen[frage.id]
+  const tempo = sprechzeit && sprechzeit.sekunden >= 10 ? Math.round((sprechzeit.woerter * 60) / sprechzeit.sekunden) : null
 
   return (
     <section className="space-y-4 rounded-lg border border-gray-200 bg-white p-4 text-sm">
@@ -134,7 +198,7 @@ export function Probegespraech({ eintrag, geschichten, onGespeichert, onZuGeschi
                 onClick={() => gehe(index)}
                 aria-current={index === nr ? 'step' : undefined}
                 aria-label={`Frage ${index + 1}${fertig ? ', geübt' : ''}`}
-                disabled={arbeit !== null}
+                disabled={gesperrt}
                 className={`size-11 rounded-md border text-sm font-medium disabled:opacity-50 ${
                   index === nr
                     ? 'border-petrol bg-petrol text-white'
@@ -155,6 +219,11 @@ export function Probegespraech({ eintrag, geschichten, onGespeichert, onZuGeschi
           Frage {nr + 1} · {ART_NAME[frage.art]}
         </p>
         <p className="font-titel text-2xl leading-snug text-petrol-dunkel">„{frage.frage}“</p>
+        {kannVorlesen() && (
+          <button type="button" onClick={vorlesen} disabled={aufnahme.laeuft} className="text-petrol underline disabled:opacity-50">
+            {liestVor ? 'Vorlesen beenden' : 'Frage vorlesen'}
+          </button>
+        )}
       </div>
 
       <label className="block">
@@ -165,7 +234,7 @@ export function Probegespraech({ eintrag, geschichten, onGespeichert, onZuGeschi
           rows={6}
           aria-describedby="uebung-hilfe"
           className={feld}
-          disabled={arbeit !== null}
+          disabled={gesperrt}
           placeholder="Ein bis zwei Minuten Redezeit sind etwa 120 bis 250 Wörter."
         />
         <span id="uebung-hilfe" className="mt-1 block text-sm text-gray-600">
@@ -175,24 +244,62 @@ export function Probegespraech({ eintrag, geschichten, onGespeichert, onZuGeschi
         </span>
       </label>
 
+      {kannAufnehmen() && (
+        <div className="space-y-2 rounded-md border border-gray-200 bg-papier/40 p-3">
+          <div className="flex flex-wrap items-center gap-3">
+            {aufnahme.laeuft ? (
+              <button type="button" onClick={aufnahme.beenden} className={knopf}>
+                Aufnahme beenden
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  stoppeVorlesen()
+                  setLiestVor(false)
+                  setFehler(null)
+                  void aufnahme.starten((fertig) => void schreibeAb(fertig))
+                }}
+                disabled={arbeit !== null || text.trim().length >= 4000}
+                className={knopfLeise}
+              >
+                {arbeit === 'abschrift' ? 'Wird in Text umgewandelt …' : text.trim() ? 'Weiter einsprechen' : 'Antwort einsprechen'}
+              </button>
+            )}
+            <p aria-live="polite" className="text-gray-700">
+              {aufnahme.laeuft
+                ? `Aufnahme läuft: ${minuten(aufnahme.sekunden)} von höchstens ${minuten(AUFNAHME_MAX_SEKUNDEN)}`
+                : sprechzeit &&
+                  `Zuletzt gesprochen: ${minuten(sprechzeit.sekunden)} Minuten${
+                    tempo ? `, etwa ${tempo} Wörter pro Minute. Gut verständlich sind rund 120 bis 150.` : '.'
+                  }`}
+            </p>
+          </div>
+          <p className="text-xs text-gray-600">
+            Deine Aufnahme wird zur Umwandlung in Text an OpenAI geschickt und danach nicht gespeichert. In der App
+            bleibt nur der Text. Du kannst ihn vor der Rückmeldung korrigieren.
+          </p>
+        </div>
+      )}
+
       {fehler && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-red-900">{fehler}</p>}
 
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
           onClick={() => void rueckmeldungHolen()}
-          disabled={arbeit !== null || text.trim().length < 20 || text.trim().length > 4000 || Boolean(rueckmeldung)}
+          disabled={gesperrt || text.trim().length < 20 || text.trim().length > 4000 || Boolean(rueckmeldung)}
           className={knopf}
         >
           {arbeit === 'rueckmeldung' ? 'Wird gelesen …' : gespeichert?.rueckmeldung && !rueckmeldung ? 'Neue Fassung prüfen lassen' : 'Rückmeldung holen'}
         </button>
         {nr > 0 && (
-          <button type="button" onClick={() => gehe(nr - 1)} disabled={arbeit !== null} className={knopfLeise}>
+          <button type="button" onClick={() => gehe(nr - 1)} disabled={gesperrt} className={knopfLeise}>
             Zurück
           </button>
         )}
         {nr < uebung.fragen.length - 1 && (
-          <button type="button" onClick={() => gehe(nr + 1)} disabled={arbeit !== null} className={knopfLeise}>
+          <button type="button" onClick={() => gehe(nr + 1)} disabled={gesperrt} className={knopfLeise}>
             {rueckmeldung ? 'Nächste Frage' : 'Überspringen'}
           </button>
         )}
@@ -210,7 +317,7 @@ export function Probegespraech({ eintrag, geschichten, onGespeichert, onZuGeschi
       <p className="border-t border-gray-100 pt-3 text-xs text-gray-500">
         Die Fragen sind eine Einschätzung der KI aus Anzeige und Lebenslauf, keine Vorhersage. Die bessere Fassung nutzt
         nur, was du gesagt hast oder was in deinen Unterlagen steht. Stellen in eckigen Klammern musst du selbst füllen.{' '}
-        <button type="button" onClick={() => void starten()} disabled={arbeit !== null} className="text-petrol underline disabled:opacity-50">
+        <button type="button" onClick={() => void starten()} disabled={gesperrt} className="text-petrol underline disabled:opacity-50">
           Neue Fragen erzeugen
         </button>
       </p>
