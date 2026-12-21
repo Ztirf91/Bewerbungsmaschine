@@ -1,13 +1,21 @@
 // Einheitlicher Ladehinweis für alle Seiten.
 // role="status" sorgt dafür, dass Screenreader den Text ansagen, ohne den Nutzer zu unterbrechen.
-// Der pulsierende Punkt steht bei „Bewegung reduzieren“ still (motion-safe).
+// Der pulsierende Punkt steht bei „Bewegung reduzieren“ still (motion-safe), Lichtstreif und Platzhalter ebenso (index.css).
 
 export function Ladehinweis({ text }: { text: string }) {
   return (
-    <p role="status" className="flex items-center gap-2 py-6 text-gray-600">
-      <span className="h-2.5 w-2.5 rounded-full bg-orange motion-safe:animate-pulse" aria-hidden="true" />
-      {text}
-    </p>
+    <div role="status" className="space-y-4 py-6">
+      <p className="flex items-center gap-2 font-medium">
+        <span className="h-2.5 w-2.5 rounded-full bg-orange motion-safe:animate-pulse" aria-hidden="true" />
+        <span className="text-schimmer">{text}</span>
+      </p>
+      {/* Platzhalter in der Form dessen, was gleich kommt: eine Titelzeile und zwei Kästen. */}
+      <div className="space-y-3" aria-hidden="true">
+        <div className="skelett h-7 w-1/3" />
+        <div className="skelett h-20 w-full" />
+        <div className="skelett h-20 w-full" />
+      </div>
+    </div>
   )
 }
 

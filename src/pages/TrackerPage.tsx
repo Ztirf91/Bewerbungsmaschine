@@ -1,49 +1,88 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router'
+import { useEffect, useMemo, useState, type DragEvent, type FormEvent } from 'react'
+import { Link, useNavigate } from 'react-router'
+import { ladePfade } from '../coach/daten'
 import { LadeFehler, Ladehinweis } from '../components/Ladehinweis'
 import { PassungsKennzeichen } from '../components/Passung'
 import { StatusAuswahl } from '../components/StatusAuswahl'
-import { formatiereDatum, istUeberfaellig } from '../lib/datum'
-import { ladePfade } from '../coach/daten'
-import { aendereStatus, ladeBewerbungen, setzePfad } from '../lib/supabase'
+import { datumInTagen, formatiereDatum, formatiereDatumZeit, istUeberfaellig } from '../lib/datum'
+import { abmelden, aendereStatus, ladeBewerbungen, loescheBewerbungen, setzeNaechstenSchritt, setzePfad } from '../lib/supabase'
+import { EintragFormular } from '../tracker/EintragFormular'
+import { AKTIV, aufgaben, kennzahlen, standText, type Aufgabe } from '../tracker/auswertung'
 import { STATUS_WERTE, type BewerbungKurz, type BewerbungStatus, type Idee } from '../types'
 
-type Filter = BewerbungStatus | 'Alle'
+type StatusFilter = BewerbungStatus | 'Alle' | 'Aktiv'
 /** Eine Pfad-id, „alle“ oder „ohne“ (Bewerbungen, die zu keinem Pfad gehören). */
 type PfadFilter = string
+type Ansicht = 'liste' | 'board'
+type Sortierung = 'schritt' | 'neu' | 'firma'
 
-/**
- * Sortierung: zuerst nach dem Datum des nächsten Schritts (früheste oben),
- * Bewerbungen ohne nächsten Schritt danach, dort die neuesten zuerst.
- */
-function sortiere(a: BewerbungKurz, b: BewerbungKurz): number {
-  const schrittA = a.naechster_schritt_am
-  const schrittB = b.naechster_schritt_am
-  if (schrittA && schrittB && schrittA !== schrittB) return schrittA < schrittB ? -1 : 1
-  if (schrittA && !schrittB) return -1
-  if (!schrittA && schrittB) return 1
-  return b.erstellt_am.localeCompare(a.erstellt_am)
+const ANSICHT_SCHLUESSEL = 'tracker-ansicht'
+const SPEICHER_FEHLER =
+  'Das konnte nicht gespeichert werden. Vermutlich war die Internetverbindung kurz weg oder die Anmeldung ist abgelaufen. Bitte noch einmal versuchen, sonst die Seite neu laden.'
+
+const feld = 'rounded-lg border border-gray-300 bg-white px-2.5 py-1.5 text-sm focus:border-petrol focus:outline-none disabled:opacity-50'
+const leiserKnopf = 'rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-800 hover:bg-gray-50 disabled:opacity-50'
+
+const SPALTEN_FARBE: Record<BewerbungStatus, string> = {
+  Entwurf: 'border-t-gray-400',
+  Beworben: 'border-t-petrol',
+  Interview: 'border-t-amber-400',
+  Zusage: 'border-t-green-500',
+  Absage: 'border-t-red-400',
+  Zurückgezogen: 'border-t-gray-300',
+}
+
+function sortiere(art: Sortierung) {
+  return (a: BewerbungKurz, b: BewerbungKurz): number => {
+    if (art === 'firma') return a.firma.localeCompare(b.firma, 'de')
+    if (art === 'schritt') {
+      // Früheste nächste Schritte oben, Bewerbungen ohne Schritt danach.
+      const schrittA = a.naechster_schritt_am
+      const schrittB = b.naechster_schritt_am
+      if (schrittA && schrittB && schrittA !== schrittB) return schrittA < schrittB ? -1 : 1
+      if (schrittA && !schrittB) return -1
+      if (!schrittA && schrittB) return 1
+    }
+    return b.erstellt_am.localeCompare(a.erstellt_am)
+  }
+}
+
+function gemerkteAnsicht(): Ansicht {
+  try {
+    return localStorage.getItem(ANSICHT_SCHLUESSEL) === 'board' ? 'board' : 'liste'
+  } catch {
+    return 'liste'
+  }
 }
 
 export function TrackerPage() {
   const [bewerbungen, setBewerbungen] = useState<BewerbungKurz[]>([])
+  const [pfade, setPfade] = useState<Idee[]>([])
   const [laedt, setLaedt] = useState(true)
   /** Liste kam gar nicht erst an – dann zeigen wir keinen „leeren“ Tracker, sondern den Fehler. */
   const [ladeFehler, setLadeFehler] = useState(false)
-  /** Fehler bei einer Aktion (Status ändern) – die Liste bleibt sichtbar. */
+  /** Fehler bei einer Aktion. Die Liste bleibt sichtbar. */
   const [fehler, setFehler] = useState<string | null>(null)
-  const [filter, setFilter] = useState<Filter>('Alle')
-  const [pfadFilter, setPfadFilter] = useState<PfadFilter>('alle')
-  const [pfade, setPfade] = useState<Idee[]>([])
   const [speichertId, setSpeichertId] = useState<string | null>(null)
+
+  const [filter, setFilter] = useState<StatusFilter>('Alle')
+  const [pfadFilter, setPfadFilter] = useState<PfadFilter>('alle')
+  const [suche, setSuche] = useState('')
+  const [sortierung, setSortierung] = useState<Sortierung>('schritt')
+  const [ansicht, setAnsicht] = useState<Ansicht>(gemerkteAnsicht)
+  const [gewaehlt, setGewaehlt] = useState<Set<string>>(new Set())
+  const [loescht, setLoescht] = useState(false)
+  const [traegtEin, setTraegtEin] = useState(false)
+  const [erfolg, setErfolg] = useState<string | null>(null)
+  const navigate = useNavigate()
 
   useEffect(() => {
     let abgebrochen = false
-    Promise.all([ladeBewerbungen(), ladePfade()]).then(([{ bewerbungen, error }, { pfade: geladen }]) => {
+    Promise.all([ladeBewerbungen(), ladePfade()]).then(([{ bewerbungen: geladen, error }, { pfade: geladenePfade }]) => {
       if (abgebrochen) return
       if (error) setLadeFehler(true)
-      else setBewerbungen(bewerbungen)
-      setPfade(geladen)
+      else setBewerbungen(geladen)
+      setPfade(geladenePfade)
       setLaedt(false)
     })
     return () => {
@@ -51,15 +90,17 @@ export function TrackerPage() {
     }
   }, [])
 
-  // useMemo: Filtern und Sortieren nur neu rechnen, wenn sich Liste oder Filter ändern.
-  const sichtbar = useMemo(
-    () =>
-      bewerbungen
-        .filter((b) => filter === 'Alle' || b.status === filter)
-        .filter((b) => pfadFilter === 'alle' || (pfadFilter === 'ohne' ? !b.pfad_id : b.pfad_id === pfadFilter))
-        .sort(sortiere),
-    [bewerbungen, filter, pfadFilter],
-  )
+  const zahlen = useMemo(() => kennzahlen(bewerbungen), [bewerbungen])
+  const dran = useMemo(() => aufgaben(bewerbungen), [bewerbungen])
+
+  const sichtbar = useMemo(() => {
+    const text = suche.trim().toLowerCase()
+    return bewerbungen
+      .filter((b) => filter === 'Alle' || (filter === 'Aktiv' ? AKTIV.includes(b.status) : b.status === filter))
+      .filter((b) => pfadFilter === 'alle' || (pfadFilter === 'ohne' ? !b.pfad_id : b.pfad_id === pfadFilter))
+      .filter((b) => !text || `${b.firma} ${b.stelle} ${b.ort ?? ''}`.toLowerCase().includes(text))
+      .sort(sortiere(sortierung))
+  }, [bewerbungen, filter, pfadFilter, suche, sortierung])
 
   const anzahlJeStatus = useMemo(() => {
     const anzahl: Partial<Record<BewerbungStatus, number>> = {}
@@ -67,19 +108,40 @@ export function TrackerPage() {
     return anzahl
   }, [bewerbungen])
 
+  function ansichtSetzen(neu: Ansicht) {
+    setAnsicht(neu)
+    try {
+      localStorage.setItem(ANSICHT_SCHLUESSEL, neu)
+    } catch {
+      // Ohne Speicher gilt die Wahl bis zum Neuladen.
+    }
+  }
+
+  /** Eine Zeile durch die Antwort der Datenbank ersetzen. So erscheint auch, was Trigger gesetzt haben. */
+  function uebernehme(zeile: BewerbungKurz) {
+    setBewerbungen((liste) => liste.map((b) => (b.id === zeile.id ? { ...b, ...zeile } : b)))
+  }
+
   async function statusAendern(id: string, status: BewerbungStatus) {
     setSpeichertId(id)
     setFehler(null)
     const { bewerbung, error } = await aendereStatus(id, status)
     setSpeichertId(null)
+    if (error || !bewerbung) setFehler(SPEICHER_FEHLER)
+    else uebernehme(bewerbung)
+  }
+
+  async function schrittSetzen(id: string, schritt: string | null, am: string | null): Promise<boolean> {
+    setSpeichertId(id)
+    setFehler(null)
+    const { bewerbung, error } = await setzeNaechstenSchritt(id, schritt, am)
+    setSpeichertId(null)
     if (error || !bewerbung) {
-      setFehler(
-        'Der Status konnte nicht gespeichert werden. Vermutlich war die Internetverbindung kurz weg oder die Anmeldung ist abgelaufen. Bitte noch einmal versuchen, sonst die Seite neu laden.',
-      )
-      return
+      setFehler(SPEICHER_FEHLER)
+      return false
     }
-    // Zeile durch die Antwort der Datenbank ersetzen – so erscheint auch das vom Trigger gesetzte beworben_am.
-    setBewerbungen((liste) => liste.map((b) => (b.id === id ? bewerbung : b)))
+    uebernehme(bewerbung)
+    return true
   }
 
   async function pfadAendern(id: string, pfadId: string | null) {
@@ -87,13 +149,52 @@ export function TrackerPage() {
     setFehler(null)
     const { error } = await setzePfad(id, pfadId)
     setSpeichertId(null)
+    if (error) setFehler(SPEICHER_FEHLER)
+    else setBewerbungen((liste) => liste.map((b) => (b.id === id ? { ...b, pfad_id: pfadId } : b)))
+  }
+
+  async function loeschen(ids: string[]) {
+    const namen = bewerbungen.filter((b) => ids.includes(b.id)).map((b) => b.firma)
+    const frage =
+      ids.length === 1
+        ? `Bewerbung bei „${namen[0]}“ wirklich löschen? Anschreiben, Notizen und Verlauf sind danach weg. Das lässt sich nicht rückgängig machen.`
+        : `${ids.length} Bewerbungen wirklich löschen (${namen.slice(0, 4).join(', ')}${namen.length > 4 ? ' …' : ''})? Anschreiben, Notizen und Verlauf sind danach weg. Das lässt sich nicht rückgängig machen.`
+    if (!window.confirm(frage)) return
+    setLoescht(true)
+    setFehler(null)
+    const { geloescht, error } = await loescheBewerbungen(ids)
+    setLoescht(false)
     if (error) {
-      setFehler(
-        'Der Pfad konnte nicht gespeichert werden. Vermutlich war die Internetverbindung kurz weg oder die Anmeldung ist abgelaufen. Bitte noch einmal versuchen.',
-      )
+      setFehler('Löschen hat nicht geklappt. Vermutlich war die Internetverbindung kurz weg oder die Anmeldung ist abgelaufen. Es wurde nichts gelöscht.')
       return
     }
-    setBewerbungen((liste) => liste.map((b) => (b.id === id ? { ...b, pfad_id: pfadId } : b)))
+    // Nur entfernen, was die Datenbank wirklich gelöscht hat.
+    setBewerbungen((liste) => liste.filter((b) => !geloescht.includes(b.id)))
+    setGewaehlt(new Set())
+    if (geloescht.length < ids.length) {
+      setFehler(
+        geloescht.length === 0
+          ? 'Die Datenbank hat nichts gelöscht. Vermutlich fehlt in Supabase das Recht, eigene Bewerbungen zu löschen (Policy für DELETE auf der Tabelle bewerbungen).'
+          : `${ids.length - geloescht.length} Bewerbungen ließen sich nicht löschen.`,
+      )
+    }
+  }
+
+  /** Nach dem Eintragen von Hand die Liste neu laden: Trigger setzen Datum und Verlauf. */
+  async function eingetragen() {
+    setTraegtEin(false)
+    const { bewerbungen: geladen, error } = await ladeBewerbungen()
+    if (!error) setBewerbungen(geladen)
+    setErfolg('Eingetragen. Die Bewerbung steht jetzt in der Liste.')
+  }
+
+  function wahlUmschalten(id: string) {
+    setGewaehlt((alt) => {
+      const neu = new Set(alt)
+      if (neu.has(id)) neu.delete(id)
+      else neu.add(id)
+      return neu
+    })
   }
 
   if (laedt) return <Ladehinweis text="Bewerbungen werden geladen …" />
@@ -106,50 +207,205 @@ export function TrackerPage() {
     )
   }
 
+  const pfadName = (id: string | null | undefined) => pfade.find((pfad) => pfad.id === id)?.titel ?? null
+  const gewaehlteSichtbar = sichtbar.filter((b) => gewaehlt.has(b.id)).map((b) => b.id)
+
   return (
-    <section>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-semibold">Meine Bewerbungen</h1>
-        <Link to="/neu" className="rounded-md bg-petrol px-4 py-2 text-sm font-medium text-white hover:bg-petrol-dunkel">
-          Neue Bewerbung
-        </Link>
+    <section className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="font-titel text-2xl font-bold text-petrol-dunkel">Meine Bewerbungen</h1>
+          <p className="mt-1 text-sm text-gray-600">Alles, was läuft, und was als Nächstes ansteht.</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Link to="/stellensuche" className={leiserKnopf}>
+            Stellen suchen
+          </Link>
+          <button
+            type="button"
+            onClick={() => {
+              setTraegtEin(true)
+              setErfolg(null)
+            }}
+            disabled={traegtEin}
+            className={leiserKnopf}
+          >
+            Von Hand eintragen
+          </button>
+          <Link to="/neu" className="rounded-md bg-petrol px-4 py-1.5 text-sm font-medium text-white hover:bg-petrol-dunkel">
+            Neue Bewerbung
+          </Link>
+        </div>
       </div>
 
-      {fehler && <p className="mb-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{fehler}</p>}
+      {fehler && (
+        <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
+          {fehler}
+        </p>
+      )}
+
+      {erfolg && !traegtEin && (
+        <p role="status" className="rounded-md bg-green-50 px-3 py-2 text-sm text-green-900">
+          {erfolg}
+        </p>
+      )}
+
+      {traegtEin && (
+        <EintragFormular
+          pfade={pfade}
+          onEingetragen={() => void eingetragen()}
+          onAbbrechen={() => setTraegtEin(false)}
+          onNichtAngemeldet={() => void abmelden().then(() => navigate('/login', { replace: true }))}
+        />
+      )}
 
       {bewerbungen.length === 0 ? (
-        <LeererZustand />
+        !traegtEin && <LeererZustand />
       ) : (
         <>
-          <FilterLeiste
-            filter={filter}
-            onFilter={setFilter}
-            gesamt={bewerbungen.length}
-            anzahlJeStatus={anzahlJeStatus}
-          />
+          <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <Kachel name="Aktiv" wert={String(zahlen.aktiv)} zusatz="Entwurf, beworben oder im Gespräch" />
+            <Kachel name="Abgeschickt" wert={String(zahlen.abgeschickt)} zusatz={`von ${bewerbungen.length} angelegten`} />
+            <Kachel
+              name="Antworten"
+              wert={zahlen.abgeschickt === 0 ? '–' : `${zahlen.antworten} von ${zahlen.abgeschickt}`}
+              zusatz={
+                zahlen.abgeschickt < 5 ? 'Einladung, Absage oder Zusage' : `${Math.round((zahlen.antworten / zahlen.abgeschickt) * 100)} % haben reagiert`
+              }
+            />
+            <Kachel name="Gespräche" wert={String(zahlen.gespraeche)} zusatz={zahlen.zusagen > 0 ? `davon ${zahlen.zusagen} Zusage${zahlen.zusagen === 1 ? '' : 'n'}` : 'Einladungen bisher'} />
+          </dl>
 
-          {pfade.length > 0 && (
-            <PfadLeiste pfade={pfade} filter={pfadFilter} onFilter={setPfadFilter} bewerbungen={bewerbungen} />
+          <JetztDran aufgaben={dran} speichertId={speichertId} onSchritt={schrittSetzen} />
+
+          {/* ---------- Werkzeugleiste ---------- */}
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="min-w-44 flex-1">
+                <span className="sr-only">Bewerbungen durchsuchen</span>
+                <input value={suche} onChange={(event) => setSuche(event.target.value)} placeholder="Suchen: Firma, Stelle, Ort" className={`${feld} w-full`} />
+              </label>
+              <label>
+                <span className="sr-only">Sortieren</span>
+                <select value={sortierung} onChange={(event) => setSortierung(event.target.value as Sortierung)} className={feld}>
+                  <option value="schritt">Nächster Schritt zuerst</option>
+                  <option value="neu">Neueste zuerst</option>
+                  <option value="firma">Firma A bis Z</option>
+                </select>
+              </label>
+              <div className="flex overflow-hidden rounded-lg border border-gray-300" role="group" aria-label="Ansicht">
+                {(
+                  [
+                    ['liste', 'Liste'],
+                    ['board', 'Tafel'],
+                  ] as const
+                ).map(([id, name]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => ansichtSetzen(id)}
+                    aria-pressed={ansicht === id}
+                    className={`px-3 py-1.5 text-sm font-medium ${ansicht === id ? 'bg-petrol text-white' : 'bg-white text-gray-700 hover:bg-gray-50'}`}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-1" role="group" aria-label="Nach Status filtern">
+              {(
+                [
+                  { wert: 'Alle', anzahl: bewerbungen.length },
+                  { wert: 'Aktiv', anzahl: zahlen.aktiv },
+                  ...STATUS_WERTE.map((status) => ({ wert: status, anzahl: anzahlJeStatus[status] ?? 0 })),
+                ] as { wert: StatusFilter; anzahl: number }[]
+              ).map(({ wert, anzahl }) => (
+                <button
+                  key={wert}
+                  type="button"
+                  onClick={() => setFilter(wert)}
+                  aria-pressed={filter === wert}
+                  className={[
+                    'rounded-full border px-3 py-1 text-sm',
+                    filter === wert ? 'border-petrol bg-petrol text-white' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-100',
+                    anzahl === 0 && filter !== wert ? 'opacity-50' : '',
+                  ].join(' ')}
+                >
+                  {wert} <span className="opacity-70">({anzahl})</span>
+                </button>
+              ))}
+            </div>
+
+            {pfade.length > 0 && (
+              <div className="flex flex-wrap gap-1" role="group" aria-label="Nach Pfad filtern">
+                {[
+                  { wert: 'alle', name: 'Alle Pfade', anzahl: bewerbungen.length },
+                  ...pfade.map((pfad) => ({ wert: pfad.id, name: pfad.titel, anzahl: bewerbungen.filter((b) => b.pfad_id === pfad.id).length })),
+                  { wert: 'ohne', name: 'Ohne Pfad', anzahl: bewerbungen.filter((b) => !b.pfad_id).length },
+                ].map(({ wert, name, anzahl }) => (
+                  <button
+                    key={wert}
+                    type="button"
+                    onClick={() => setPfadFilter(wert)}
+                    aria-pressed={pfadFilter === wert}
+                    className={[
+                      'max-w-full truncate rounded-full border px-3 py-1 text-sm',
+                      pfadFilter === wert ? 'border-petrol-dunkel bg-petrol-hell text-petrol-dunkel' : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-100',
+                    ].join(' ')}
+                  >
+                    {name} <span className="opacity-70">({anzahl})</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {gewaehlteSichtbar.length > 0 && (
+            <div className="sticky top-2 z-10 flex flex-wrap items-center gap-3 rounded-lg border border-petrol bg-petrol-hell px-3 py-2 text-sm shadow md:top-16">
+              <span className="font-medium">{gewaehlteSichtbar.length} ausgewählt</span>
+              <button type="button" onClick={() => void loeschen(gewaehlteSichtbar)} disabled={loescht} className="rounded-md border border-red-300 bg-white px-3 py-1 font-medium text-red-800 hover:bg-red-50 disabled:opacity-50">
+                {loescht ? 'Wird gelöscht …' : 'Löschen'}
+              </button>
+              <button type="button" onClick={() => setGewaehlt(new Set())} className="underline">
+                Auswahl aufheben
+              </button>
+            </div>
           )}
 
           {sichtbar.length === 0 ? (
-            <p className="text-gray-600">Keine Bewerbungen mit dieser Auswahl.</p>
+            <p className="rounded-lg border border-dashed border-gray-300 bg-white p-6 text-sm text-gray-600">Keine Bewerbung passt zu dieser Auswahl.</p>
+          ) : ansicht === 'board' ? (
+            <Tafel bewerbungen={sichtbar} onStatus={statusAendern} speichertId={speichertId} pfadName={pfadName} />
           ) : (
             <>
-              <BewerbungTabelle
-                bewerbungen={sichtbar}
-                onStatus={statusAendern}
-                speichertId={speichertId}
-                pfade={pfade}
-                onPfad={pfadAendern}
-              />
-              <BewerbungKarten
-                bewerbungen={sichtbar}
-                onStatus={statusAendern}
-                speichertId={speichertId}
-                pfade={pfade}
-                onPfad={pfadAendern}
-              />
+              <div className="flex items-center gap-2 text-sm text-gray-600">
+                <label className="flex items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-petrol"
+                    checked={gewaehlteSichtbar.length === sichtbar.length}
+                    onChange={(event) => setGewaehlt(event.target.checked ? new Set(sichtbar.map((b) => b.id)) : new Set())}
+                  />
+                  Alle {sichtbar.length} auswählen
+                </label>
+              </div>
+              <ul className="space-y-3">
+                {sichtbar.map((b) => (
+                  <Zeile
+                    key={b.id}
+                    bewerbung={b}
+                    pfade={pfade}
+                    gewaehlt={gewaehlt.has(b.id)}
+                    speichert={speichertId === b.id}
+                    onWahl={() => wahlUmschalten(b.id)}
+                    onStatus={(status) => void statusAendern(b.id, status)}
+                    onPfad={(pfadId) => void pfadAendern(b.id, pfadId)}
+                    onSchritt={(schritt, am) => schrittSetzen(b.id, schritt, am)}
+                    onLoeschen={() => void loeschen([b.id])}
+                  />
+                ))}
+              </ul>
             </>
           )}
         </>
@@ -160,237 +416,331 @@ export function TrackerPage() {
 
 function LeererZustand() {
   return (
-    <div className="rounded-lg border border-dashed border-gray-300 bg-white p-8 text-center">
+    <div className="rounded-xl border border-dashed border-gray-300 bg-white p-8 text-center">
       <p className="mb-2 font-medium">Noch keine Bewerbungen</p>
       <p className="text-sm text-gray-600">
-        Hinterlege zuerst deinen <Link to="/lebenslauf" className="text-petrol underline">Lebenslauf</Link>. Danach
-        legst du unter <Link to="/neu" className="text-petrol underline">Neue Bewerbung</Link> deinen ersten Entwurf an.
+        Hinterlege zuerst deinen{' '}
+        <Link to="/lebenslauf" className="text-petrol underline">
+          Lebenslauf
+        </Link>
+        . Danach findest du unter{' '}
+        <Link to="/stellensuche" className="text-petrol underline">
+          Stellensuche
+        </Link>{' '}
+        passende Anzeigen oder legst unter{' '}
+        <Link to="/neu" className="text-petrol underline">
+          Neue Bewerbung
+        </Link>{' '}
+        deinen ersten Entwurf an. Schon woanders beworben? Dann oben „Von Hand eintragen“.
       </p>
     </div>
   )
 }
 
-interface FilterLeisteProps {
-  filter: Filter
-  onFilter: (filter: Filter) => void
-  gesamt: number
-  anzahlJeStatus: Partial<Record<BewerbungStatus, number>>
-}
-
-function FilterLeiste({ filter, onFilter, gesamt, anzahlJeStatus }: FilterLeisteProps) {
-  const optionen: { wert: Filter; anzahl: number }[] = [
-    { wert: 'Alle', anzahl: gesamt },
-    ...STATUS_WERTE.map((status) => ({ wert: status, anzahl: anzahlJeStatus[status] ?? 0 })),
-  ]
+function Kachel({ name, wert, zusatz }: { name: string; wert: string; zusatz: string }) {
   return (
-    <div className="mb-4 flex flex-wrap gap-1" role="group" aria-label="Nach Status filtern">
-      {optionen.map(({ wert, anzahl }) => (
-        <button
-          key={wert}
-          type="button"
-          onClick={() => onFilter(wert)}
-          aria-pressed={filter === wert}
-          className={[
-            'rounded-full border px-3 py-1 text-sm',
-            filter === wert
-              ? 'border-petrol bg-petrol text-white'
-              : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-100',
-          ].join(' ')}
-        >
-          {wert} <span className="opacity-70">({anzahl})</span>
-        </button>
-      ))}
+    <div className="rounded-xl border border-petrol/10 bg-white px-4 py-3 shadow-sm">
+      <dt className="text-xs font-medium text-gray-500">{name}</dt>
+      <dd className="font-titel text-2xl font-bold text-petrol-dunkel">{wert}</dd>
+      <dd className="text-xs text-gray-600">{zusatz}</dd>
     </div>
   )
 }
 
-/** Zweite Filterzeile: nach Pfad aus dem Karrierecoach. Erscheint erst, wenn es Pfade gibt. */
-function PfadLeiste({
-  pfade,
-  filter,
-  onFilter,
-  bewerbungen,
+/** Was jetzt Aufmerksamkeit braucht. Höchstens sechs Einträge, der Rest steht in der Liste. */
+function JetztDran({
+  aufgaben: liste,
+  speichertId,
+  onSchritt,
 }: {
-  pfade: Idee[]
-  filter: PfadFilter
-  onFilter: (filter: PfadFilter) => void
-  bewerbungen: BewerbungKurz[]
+  aufgaben: Aufgabe[]
+  speichertId: string | null
+  onSchritt: (id: string, schritt: string | null, am: string | null) => Promise<boolean>
 }) {
-  const optionen = [
-    { wert: 'alle', name: 'Alle Pfade', anzahl: bewerbungen.length },
-    ...pfade.map((pfad) => ({
-      wert: pfad.id,
-      name: pfad.titel,
-      anzahl: bewerbungen.filter((b) => b.pfad_id === pfad.id).length,
-    })),
-    { wert: 'ohne', name: 'Ohne Pfad', anzahl: bewerbungen.filter((b) => !b.pfad_id).length },
-  ]
+  if (liste.length === 0) {
+    return (
+      <p className="rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-900">
+        Gerade steht nichts an: keine Frist, kein Termin, kein überfälliger Schritt.
+      </p>
+    )
+  }
   return (
-    <div className="mb-4 flex flex-wrap gap-1" role="group" aria-label="Nach Pfad filtern">
-      {optionen.map(({ wert, name, anzahl }) => (
-        <button
-          key={wert}
-          type="button"
-          onClick={() => onFilter(wert)}
-          aria-pressed={filter === wert}
-          className={[
-            'max-w-full truncate rounded-full border px-3 py-1 text-sm',
-            filter === wert
-              ? 'border-petrol-dunkel bg-petrol-hell text-petrol-dunkel'
-              : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-100',
-          ].join(' ')}
-        >
-          {name} <span className="opacity-70">({anzahl})</span>
-        </button>
-      ))}
+    <div className="rounded-xl border border-orange/40 bg-creme/60 p-4">
+      <h2 className="text-lg font-semibold">Jetzt dran</h2>
+      <ul className="mt-2 divide-y divide-orange/20">
+        {liste.slice(0, 6).map(({ bewerbung, art, text }) => (
+          <li key={bewerbung.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2 text-sm">
+            <div className="min-w-0">
+              <Link to={`/bewerbung/${bewerbung.id}`} className="font-medium text-petrol-dunkel hover:underline">
+                {bewerbung.firma}
+              </Link>
+              <span className="text-gray-600"> · {bewerbung.stelle}</span>
+              <p className="text-gray-800">{text}</p>
+            </div>
+            <div className="flex shrink-0 flex-wrap gap-2">
+              {art === 'gespraech' || art === 'nachbereiten' ? (
+                <Link to="/gespraech" className={leiserKnopf}>
+                  {art === 'gespraech' ? 'Vorbereiten' : 'Nachbereiten'}
+                </Link>
+              ) : art === 'schritt' ? (
+                <>
+                  <button type="button" onClick={() => void onSchritt(bewerbung.id, null, null)} disabled={speichertId === bewerbung.id} className={leiserKnopf}>
+                    Erledigt
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void onSchritt(bewerbung.id, bewerbung.naechster_schritt, datumInTagen(7))}
+                    disabled={speichertId === bewerbung.id}
+                    className={leiserKnopf}
+                  >
+                    Um 7 Tage verschieben
+                  </button>
+                </>
+              ) : art === 'nachfassen' ? (
+                <>
+                  <Link to={`/bewerbung/${bewerbung.id}`} className={leiserKnopf}>
+                    Öffnen
+                  </Link>
+                  <button type="button" onClick={() => void onSchritt(bewerbung.id, 'Nachfassen', datumInTagen(7))} disabled={speichertId === bewerbung.id} className={leiserKnopf}>
+                    In 7 Tagen erinnern
+                  </button>
+                </>
+              ) : (
+                <Link to={`/bewerbung/${bewerbung.id}`} className={leiserKnopf}>
+                  Öffnen
+                </Link>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+      {liste.length > 6 && <p className="mt-2 text-xs text-gray-600">Und {liste.length - 6} weitere. Sortier die Liste nach „Nächster Schritt zuerst“.</p>}
     </div>
   )
 }
 
-interface ListeProps {
+interface ZeileProps {
+  bewerbung: BewerbungKurz
+  pfade: Idee[]
+  gewaehlt: boolean
+  speichert: boolean
+  onWahl: () => void
+  onStatus: (status: BewerbungStatus) => void
+  onPfad: (pfadId: string | null) => void
+  onSchritt: (schritt: string | null, am: string | null) => Promise<boolean>
+  onLoeschen: () => void
+}
+
+function Zeile({ bewerbung: b, pfade, gewaehlt, speichert, onWahl, onStatus, onPfad, onSchritt, onLoeschen }: ZeileProps) {
+  const [bearbeitet, setBearbeitet] = useState(false)
+  const [schritt, setSchritt] = useState('')
+  const [am, setAm] = useState('')
+  const ueberfaellig = istUeberfaellig(b.naechster_schritt_am)
+  const fristVorbei = b.status === 'Entwurf' && istUeberfaellig(b.bewerbungsfrist)
+  const pfadWert = b.pfad_id ?? ''
+
+  function oeffneSchritt() {
+    setSchritt(b.naechster_schritt ?? '')
+    setAm(b.naechster_schritt_am ?? '')
+    setBearbeitet(true)
+  }
+
+  async function speichereSchritt(event: FormEvent) {
+    event.preventDefault()
+    if (await onSchritt(schritt.trim() || null, am || null)) setBearbeitet(false)
+  }
+
+  return (
+    <li className={`rounded-xl border bg-white p-4 shadow-sm ${gewaehlt ? 'border-petrol' : 'border-gray-200'}`}>
+      <div className="flex items-start gap-3">
+        <input type="checkbox" checked={gewaehlt} onChange={onWahl} aria-label={`${b.firma} auswählen`} className="mt-1.5 size-4 shrink-0 accent-petrol" />
+        <div className="min-w-0 flex-1 space-y-2">
+          <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+            <div className="min-w-0">
+              <Link to={`/bewerbung/${b.id}`} className="text-base font-semibold text-petrol-dunkel hover:underline">
+                {b.firma}
+              </Link>
+              <p className="text-sm text-gray-800">{b.stelle}</p>
+            </div>
+            <StatusAuswahl wert={b.status} onAendern={onStatus} gesperrt={speichert} beschriftung={`Status für ${b.firma}`} />
+          </div>
+
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-600">
+            {b.ort && <span>{b.ort}</span>}
+            <span>{standText(b)}</span>
+            {b.bewerbungsfrist && (
+              <span className={fristVorbei ? 'font-medium text-red-700' : ''}>
+                Frist {formatiereDatum(b.bewerbungsfrist)}
+                {fristVorbei && ' (abgelaufen)'}
+              </span>
+            )}
+            {b.interview_termin && <span className="font-medium text-amber-900">Gespräch {formatiereDatumZeit(b.interview_termin)}</span>}
+            <span className="flex items-center gap-1">
+              Chancen <PassungsKennzeichen passung={b.passung} />
+            </span>
+          </p>
+
+          {bearbeitet ? (
+            <form onSubmit={(event) => void speichereSchritt(event)} className="flex flex-wrap items-end gap-2 rounded-lg bg-gray-50 p-2">
+              <label className="min-w-40 flex-1 text-sm">
+                <span className="mb-1 block text-xs font-medium text-gray-600">Nächster Schritt</span>
+                <input value={schritt} onChange={(event) => setSchritt(event.target.value)} placeholder="z. B. Nachfassen per Mail" className={`${feld} w-full`} autoFocus />
+              </label>
+              <label className="text-sm">
+                <span className="mb-1 block text-xs font-medium text-gray-600">Bis wann</span>
+                <input type="date" value={am} onChange={(event) => setAm(event.target.value)} className={feld} />
+              </label>
+              <button type="submit" disabled={speichert} className="rounded-md bg-petrol px-3 py-1.5 text-sm font-medium text-white hover:bg-petrol-dunkel disabled:opacity-50">
+                Speichern
+              </button>
+              <button type="button" onClick={() => setBearbeitet(false)} className="px-2 py-1.5 text-sm underline">
+                Abbrechen
+              </button>
+            </form>
+          ) : (
+            <p className="text-sm">
+              {b.naechster_schritt || b.naechster_schritt_am ? (
+                <>
+                  <span className={ueberfaellig ? 'font-medium text-red-700' : 'text-gray-800'}>
+                    <span className="font-medium">Nächster Schritt: </span>
+                    {b.naechster_schritt ?? 'ohne Text'}
+                    {b.naechster_schritt_am && ` · ${formatiereDatum(b.naechster_schritt_am)}`}
+                    {ueberfaellig && ' (überfällig)'}
+                  </span>{' '}
+                  <button type="button" onClick={oeffneSchritt} className="text-petrol underline">
+                    ändern
+                  </button>{' '}
+                  <button type="button" onClick={() => void onSchritt(null, null)} disabled={speichert} className="text-petrol underline disabled:opacity-50">
+                    erledigt
+                  </button>
+                </>
+              ) : (
+                <button type="button" onClick={oeffneSchritt} className="text-petrol underline">
+                  + Nächsten Schritt festlegen
+                </button>
+              )}
+            </p>
+          )}
+
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-gray-100 pt-2 text-sm">
+            {pfade.length > 0 && (
+              <label className="flex items-center gap-1.5 text-gray-600">
+                Pfad
+                <select
+                  value={pfadWert}
+                  onChange={(event) => onPfad(event.target.value || null)}
+                  disabled={speichert}
+                  className="max-w-44 rounded-md border border-gray-300 bg-white px-2 py-1 text-sm disabled:opacity-50"
+                >
+                  <option value="">–</option>
+                  {pfade.map((pfad) => (
+                    <option key={pfad.id} value={pfad.id}>
+                      {pfad.titel}
+                    </option>
+                  ))}
+                  {pfadWert && !pfade.some((pfad) => pfad.id === pfadWert) && <option value={pfadWert}>Früherer Pfad</option>}
+                </select>
+              </label>
+            )}
+            <Link to={`/bewerbung/${b.id}`} className="font-medium text-petrol underline">
+              Öffnen
+            </Link>
+            {(b.status === 'Interview' || b.interview_termin) && (
+              <Link to="/gespraech" className="font-medium text-petrol underline">
+                Gespräch vorbereiten
+              </Link>
+            )}
+            {b.job_url && (
+              <a href={b.job_url} target="_blank" rel="noopener noreferrer" className="font-medium text-petrol underline">
+                Anzeige ↗
+              </a>
+            )}
+            <button type="button" onClick={onLoeschen} className="ml-auto text-red-700 underline hover:text-red-900">
+              Löschen
+            </button>
+          </div>
+        </div>
+      </div>
+    </li>
+  )
+}
+
+/**
+ * Die Tafel: eine Spalte je Status. Eine Karte in eine andere Spalte ziehen ändert den Status.
+ * Ohne Maus geht dasselbe über die Auswahl an der Karte.
+ */
+function Tafel({
+  bewerbungen,
+  onStatus,
+  speichertId,
+  pfadName,
+}: {
   bewerbungen: BewerbungKurz[]
   onStatus: (id: string, status: BewerbungStatus) => void
   speichertId: string | null
-  pfade: Idee[]
-  onPfad: (id: string, pfadId: string | null) => void
-}
+  pfadName: (id: string | null | undefined) => string | null
+}) {
+  const [ueber, setUeber] = useState<BewerbungStatus | null>(null)
 
-/** Zuordnung zum Pfad direkt in der Liste. Ein früherer, inzwischen beendeter Pfad bleibt als Eintrag wählbar. */
-function PfadAuswahl({ bewerbung, pfade, onPfad, gesperrt }: { bewerbung: BewerbungKurz; pfade: Idee[]; onPfad: ListeProps['onPfad']; gesperrt: boolean }) {
-  const wert = bewerbung.pfad_id ?? ''
-  return (
-    <select
-      value={wert}
-      onChange={(e) => onPfad(bewerbung.id, e.target.value || null)}
-      disabled={gesperrt}
-      aria-label={`Pfad für ${bewerbung.firma}`}
-      className="max-w-40 rounded-md border border-gray-300 bg-white px-2 py-1 text-sm disabled:opacity-50"
-    >
-      <option value="">–</option>
-      {pfade.map((pfad) => (
-        <option key={pfad.id} value={pfad.id}>
-          {pfad.titel}
-        </option>
-      ))}
-      {wert && !pfade.some((pfad) => pfad.id === wert) && <option value={wert}>Früherer Pfad</option>}
-    </select>
-  )
-}
+  function fallenLassen(event: DragEvent<HTMLDivElement>, status: BewerbungStatus) {
+    event.preventDefault()
+    setUeber(null)
+    const id = event.dataTransfer.getData('text/plain')
+    const karte = bewerbungen.find((b) => b.id === id)
+    if (karte && karte.status !== status) onStatus(id, status)
+  }
 
-function NaechsterSchritt({ bewerbung }: { bewerbung: BewerbungKurz }) {
-  if (!bewerbung.naechster_schritt && !bewerbung.naechster_schritt_am) return <span className="text-gray-400">–</span>
-  const ueberfaellig = istUeberfaellig(bewerbung.naechster_schritt_am)
   return (
-    <span className={ueberfaellig ? 'font-medium text-red-700' : ''}>
-      {bewerbung.naechster_schritt ?? 'Nächster Schritt'}
-      {bewerbung.naechster_schritt_am && ` · ${formatiereDatum(bewerbung.naechster_schritt_am)}`}
-      {ueberfaellig && ' (überfällig)'}
-    </span>
-  )
-}
-
-/** Ab 768 px Breite: Tabelle */
-function BewerbungTabelle({ bewerbungen, onStatus, speichertId, pfade, onPfad }: ListeProps) {
-  return (
-    <div className="hidden overflow-x-auto rounded-lg border border-gray-200 bg-white md:block">
-      <table className="w-full text-left text-sm">
-        <thead className="border-b border-gray-200 bg-gray-50 text-gray-600">
-          <tr>
-            <th className="px-3 py-2 font-medium">Firma / Stelle</th>
-            <th className="px-3 py-2 font-medium">Chancen</th>
-            <th className="px-3 py-2 font-medium">Status</th>
-            {pfade.length > 0 && <th className="px-3 py-2 font-medium">Pfad</th>}
-            <th className="px-3 py-2 font-medium">Erstellt</th>
-            <th className="px-3 py-2 font-medium">Beworben</th>
-            <th className="px-3 py-2 font-medium">Nächster Schritt</th>
-            <th className="px-3 py-2 font-medium">Frist</th>
-          </tr>
-        </thead>
-        <tbody>
-          {bewerbungen.map((b) => (
-            <tr key={b.id} className="border-b border-gray-100 last:border-0">
-              <td className="px-3 py-2">
-                <Link to={`/bewerbung/${b.id}`} className="font-medium text-petrol hover:underline">
-                  {b.firma}
-                </Link>
-                <div className="text-gray-600">{b.stelle}</div>
-              </td>
-              <td className="px-3 py-2">
-                <PassungsKennzeichen passung={b.passung} />
-              </td>
-              <td className="px-3 py-2">
-                <StatusAuswahl
-                  wert={b.status}
-                  onAendern={(status) => onStatus(b.id, status)}
-                  gesperrt={speichertId === b.id}
-                  beschriftung={`Status für ${b.firma}`}
-                />
-              </td>
-              {pfade.length > 0 && (
-                <td className="px-3 py-2">
-                  <PfadAuswahl bewerbung={b} pfade={pfade} onPfad={onPfad} gesperrt={speichertId === b.id} />
-                </td>
-              )}
-              <td className="px-3 py-2 whitespace-nowrap">{formatiereDatum(b.erstellt_am)}</td>
-              <td className="px-3 py-2 whitespace-nowrap">{formatiereDatum(b.beworben_am)}</td>
-              <td className="px-3 py-2">
-                <NaechsterSchritt bewerbung={b} />
-              </td>
-              <td className="px-3 py-2 whitespace-nowrap">{formatiereDatum(b.bewerbungsfrist)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  )
-}
-
-/** Unter 768 px Breite: Karten untereinander */
-function BewerbungKarten({ bewerbungen, onStatus, speichertId, pfade, onPfad }: ListeProps) {
-  return (
-    <ul className="space-y-3 md:hidden">
-      {bewerbungen.map((b) => (
-        <li key={b.id} className="rounded-lg border border-gray-200 bg-white p-4">
-          <div className="mb-2 flex items-start justify-between gap-2">
-            <div>
-              <Link to={`/bewerbung/${b.id}`} className="font-medium text-petrol hover:underline">
-                {b.firma}
-              </Link>
-              <div className="text-sm text-gray-600">{b.stelle}</div>
-            </div>
-            <StatusAuswahl
-              wert={b.status}
-              onAendern={(status) => onStatus(b.id, status)}
-              gesperrt={speichertId === b.id}
-              beschriftung={`Status für ${b.firma}`}
-            />
+    <div className="flex gap-3 overflow-x-auto pb-2">
+      {STATUS_WERTE.map((status) => {
+        const karten = bewerbungen.filter((b) => b.status === status)
+        return (
+          <div
+            key={status}
+            onDragOver={(event) => {
+              event.preventDefault()
+              setUeber(status)
+            }}
+            onDragLeave={() => setUeber((alt) => (alt === status ? null : alt))}
+            onDrop={(event) => fallenLassen(event, status)}
+            className={`w-64 shrink-0 rounded-xl border border-t-4 bg-gray-50 p-2 ${SPALTEN_FARBE[status]} ${ueber === status ? 'border-petrol bg-petrol-hell/50' : 'border-gray-200'}`}
+          >
+            <h3 className="mb-2 flex items-baseline justify-between px-1 text-sm font-semibold">
+              {status} <span className="font-normal text-gray-500">{karten.length}</span>
+            </h3>
+            <ul className="min-h-16 space-y-2">
+              {karten.map((b) => (
+                <li
+                  key={b.id}
+                  draggable
+                  onDragStart={(event) => {
+                    event.dataTransfer.setData('text/plain', b.id)
+                    event.dataTransfer.effectAllowed = 'move'
+                  }}
+                  className={`cursor-grab rounded-lg border border-gray-200 bg-white p-2.5 text-sm shadow-sm active:cursor-grabbing ${speichertId === b.id ? 'opacity-50' : ''}`}
+                >
+                  <Link to={`/bewerbung/${b.id}`} className="font-medium text-petrol-dunkel hover:underline">
+                    {b.firma}
+                  </Link>
+                  <p className="text-gray-700">{b.stelle}</p>
+                  <p className="mt-1 text-xs text-gray-500">{standText(b)}</p>
+                  {pfadName(b.pfad_id) && <p className="mt-1 truncate text-xs text-petrol">{pfadName(b.pfad_id)}</p>}
+                  {(b.naechster_schritt || b.naechster_schritt_am) && (
+                    <p className={`mt-1 text-xs ${istUeberfaellig(b.naechster_schritt_am) ? 'font-medium text-red-700' : 'text-gray-700'}`}>
+                      {b.naechster_schritt ?? 'Nächster Schritt'}
+                      {b.naechster_schritt_am && ` · ${formatiereDatum(b.naechster_schritt_am)}`}
+                    </p>
+                  )}
+                  <div className="mt-2">
+                    <StatusAuswahl wert={b.status} onAendern={(neu) => onStatus(b.id, neu)} gesperrt={speichertId === b.id} beschriftung={`Status für ${b.firma}`} />
+                  </div>
+                </li>
+              ))}
+              {karten.length === 0 && <li className="rounded-lg border border-dashed border-gray-300 px-2 py-4 text-center text-xs text-gray-500">Hierher ziehen</li>}
+            </ul>
           </div>
-          <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
-            <dt className="text-gray-500">Chancen</dt>
-            <dd>
-              <PassungsKennzeichen passung={b.passung} />
-            </dd>
-            {pfade.length > 0 && (
-              <>
-                <dt className="text-gray-500">Pfad</dt>
-                <dd>
-                  <PfadAuswahl bewerbung={b} pfade={pfade} onPfad={onPfad} gesperrt={speichertId === b.id} />
-                </dd>
-              </>
-            )}
-            <dt className="text-gray-500">Erstellt</dt>
-            <dd>{formatiereDatum(b.erstellt_am)}</dd>
-            <dt className="text-gray-500">Beworben</dt>
-            <dd>{formatiereDatum(b.beworben_am)}</dd>
-            <dt className="text-gray-500">Frist</dt>
-            <dd>{formatiereDatum(b.bewerbungsfrist)}</dd>
-            <dt className="text-gray-500">Nächster Schritt</dt>
-            <dd>
-              <NaechsterSchritt bewerbung={b} />
-            </dd>
-          </dl>
-        </li>
-      ))}
-    </ul>
+        )
+      })}
+    </div>
   )
 }

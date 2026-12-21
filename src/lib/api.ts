@@ -43,7 +43,8 @@ function mitRegel(text: string | undefined): string {
 export function erstelleBewerbung(anfrage: ErstellenAnfrage) {
   return rufeKi(
     'bewerbung/erstellen',
-    { ...anfrage, hinweise: mitRegel(anfrage.hinweise) },
+    // hinweise_roh: die Wünsche ohne angehängte Schreibregel, zum Aufheben bis zum Schreiben.
+    { ...anfrage, hinweise: mitRegel(anfrage.hinweise), hinweise_roh: anfrage.hinweise ?? '' },
     istBewerbungsAntwort,
   )
 }

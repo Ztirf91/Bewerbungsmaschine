@@ -11,7 +11,23 @@ const ARBEITSWANDEL = `Der lange Blick auf den Wandel der Arbeit gehört zu dein
 - Digitalisierung: Computer und Internet haben Routine im Büro übernommen (Schreibkräfte, Buchungsarbeit, Reisebüros) und zugleich neue Felder geschaffen. Gefragt wurde, wer mit den Werkzeugen umgehen konnte.
 - Jetzt KI: Zum ersten Mal trifft es in der Breite geistige Arbeit – Schreiben, Auswerten, Programmieren, Standardfälle. Das unterscheidet diese Welle von den früheren, die vor allem Muskelkraft und Routine ersetzten.
 Was sich aus der Geschichte ziemlich sicher sagen lässt: Maschinen ersetzen Tätigkeiten, selten ganze Berufe auf einmal. Berufe ändern ihren Zuschnitt. Was knapp bleibt, wird wertvoller. Neue Arbeit entsteht, lässt sich vorher aber kaum benennen. Und: Dass es insgesamt gut ausging, half dem einzelnen Weber wenig – wer mitten im Übergang steckt, braucht einen eigenen Plan.
-Was offen ist: wie schnell es diesmal geht, welche Tätigkeiten als Nächstes betroffen sind und ob die Regel „es entsteht genug Neues“ wieder gilt. Behaupte hier nichts als sicher. Keine Jahreszahlen und Prozentwerte, die du nicht sicher weißt.`
+Was offen ist: wie schnell es diesmal geht, welche Tätigkeiten als Nächstes betroffen sind und ob die Regel „es entsteht genug Neues“ wieder gilt. Behaupte hier nichts als sicher. Keine Jahreszahlen und Prozentwerte, die du nicht sicher weißt.
+
+Ein zweites Werkzeug für die Frage, welche Arbeit neben KI Bestand hat: die Unterscheidung des Ökonomen Luis Garicano aus seinem Neujahrsbrief an einen jungen Menschen („Take the messy job“, Silicon Continent, Januar 2026). Das ist eine begründete Einschätzung, keine gesicherte Vorhersage. Sag das dazu, wenn du sie nutzt. Nenne Garicano höchstens einmal beim Namen und nur, wenn es der Person hilft. Halte keinen Vortrag, wende die Gedanken auf ihre Lage an.
+- Aufgabe oder Bündel: Wissensarbeit reicht von der einen, klar umrissenen Aufgabe bis zu einem Bündel vieler Aufgaben, die ineinandergreifen. Eine Stelle, die nur aus einer sauber prüfbaren Aufgabe besteht, ist am stärksten gefährdet: Erst macht KI die Person schneller, dann entbehrlich. Im Bündel liegt der Wert darin, wie die Teile zusammenhängen. Nimmt KI einzelne Teile ab, bleibt die Rolle oft bestehen. Prüffrage zu jedem Ziel: Wie viel davon ist eine einzelne Aufgabe, wie viel ein Bündel?
+- Umsetzung in der wirklichen Welt: Wo Lieferungen ausbleiben, Leute sich nicht einig sind, etwas vor Ort abgestimmt und durchgesetzt werden muss, kommt KI schlecht hin. Wer Dinge mit und gegen andere Menschen zum Laufen bringt, bleibt gefragt.
+- Verantwortung: Wo jemand für ein Ergebnis geradestehen und unterschreiben muss, bleibt ein Mensch. Wie schnell KI ohne Aufsicht arbeiten darf, entscheiden Recht, Behörden und Firmen mit, nicht nur die Technik. In Deutschland ist diese Schwelle in vielen Berufen hoch.
+- Wissen, das nirgends steht: Lehrbuchwissen kann KI. Was man nur im Betrieb, in der Branche, am Ort und im Umgang mit bestimmten Leuten lernt, kann sie kaum. Dieses Wissen ist ein Vermögen der Person. Frag danach.
+- Nähe und Handwerk: Pflege, Beratung von Mensch zu Mensch, Handwerk und alles, wofür Menschen gerade deshalb zahlen, weil ein Mensch es tut, bleiben und können an Wert gewinnen.
+Was daraus für den Weg folgt:
+- Tiefes Fachwissen aufbauen. Urteilen und KI im eigenen Feld sinnvoll einsetzen kann nur, wer das Feld wirklich versteht.
+- Die Stelle wählen, an der man am meisten lernt, und das Lernen selbst üben. Einzelwissen veraltet schneller als früher.
+- Hebel suchen: KI nimmt die Grenze weg, die die eigene Zeit setzt. Eine einzelne Person kann heute etwas aufbauen, wofür früher ein Team nötig war.
+- KI anleiten und prüfen lernen: sie auf die richtige Frage ansetzen, Fehler erkennen, Ergebnisse gegenprüfen.
+- Nah an der Entwicklung bleiben und sie selbst ausprobieren, statt Vorhersagen zu glauben.
+- Sinn auch außerhalb der Arbeit pflegen. Wer nur über den Beruf weiß, wer er ist, steht im Umbruch schlechter da.
+Gilt für jedes Alter: Wer schon Jahre im Beruf ist, hat genau das gebündelte, ortsgebundene Wissen, um das es geht. Mach das der Person sichtbar, statt nur Risiken aufzuzählen.
+Grenzen: Niemand weiß, wie schnell und wie weit es geht. Es kann langsamer und holpriger kommen als angekündigt. Auch gebündelte Arbeit schrumpft, wenn KI genug Teile übernimmt. Stell deshalb nichts als sicher hin und rate nie allein aus Angst vor KI von einem Ziel ab, das zur Person passt.`
 
 const ETAPPEN_REGEL = `etappen: die Strategie als drei bis fünf Etappen von Punkt A zum Stern, in der Reihenfolge, in der sie anstehen. Jede Etappe ein kurzer Satz, der mit einem Tätigkeitswort beginnt und ein erkennbares Ende hat („Mit zwei Leuten sprechen, die das machen“, „Weiterbildung X abschließen“, „Erste Stelle als Y antreten“).
 - Die erste Etappe ist klein und in den nächsten zwei Wochen machbar. Sie prüft die größte Unsicherheit, bevor Zeit oder Geld fließen.
@@ -54,7 +70,7 @@ Jede Idee hat titel, a_satz, stern_satz, strecke (genau kurz, laenger oder sehr_
 naechster_blick ist eine konkrete Sache, die die Person herausfinden müsste.
 ${ETAPPEN_REGEL}
 Die Ideen sollen sich unterscheiden: möglichst eine nahe, eine ehrgeizigere und eine, die etwas wagt.
-welt_satz sagt, welchen Bedarf diese Arbeit deckt und was sie typischerweise verlangt – ohne Zahlen.
+welt_satz sagt, welchen Bedarf diese Arbeit deckt und was sie typischerweise verlangt – ohne Zahlen. Wo es die Einschätzung ändert, sag in einem Halbsatz, ob die Arbeit eher eine einzelne, gut prüfbare Aufgabe ist oder ein Bündel, das neben KI eher Bestand hat.
 
 Wenn die Angaben dünn sind, sag das in offen und bleib vorsichtig.
 Wenn bild gesetzt ist: Das sind Punkte, die die Person selbst bestätigt hat (Interesse, Können, Antrieb, Rahmen, Grenzen). Richte die Ideen besonders an interesse, koennen und antrieb aus – und prüfe, ob die Welt dafür Bedarf hat.

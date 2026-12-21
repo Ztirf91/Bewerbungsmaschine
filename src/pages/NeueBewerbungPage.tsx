@@ -21,6 +21,8 @@ export interface NeuVorgabe {
   job_url?: string
   pfad_id?: string
   titel?: string
+  /** Die Quelle liefert keinen Volltext: Die Person fügt den Text selbst ein, der Link bleibt an der Bewerbung. */
+  text_selbst?: boolean
 }
 
 /** Eine Meldung mit Ursache und Tipp – damit klar ist, was passiert ist und was man tun kann. */
@@ -106,7 +108,7 @@ export function NeueBewerbungPage() {
 
   const [profilOk, setProfilOk] = useState<boolean | null>(null) // null = wird geprüft
   const [profilLadeFehler, setProfilLadeFehler] = useState(false)
-  const [quelle, setQuelle] = useState<Quelle>(vorgabe.job_text || !vorgabe.job_url ? 'text' : 'url')
+  const [quelle, setQuelle] = useState<Quelle>(vorgabe.job_text || vorgabe.text_selbst || !vorgabe.job_url ? 'text' : 'url')
   const [jobText, setJobText] = useState(vorgabe.job_text ?? '')
   const [jobUrl, setJobUrl] = useState(vorgabe.job_url ?? '')
   const [pfade, setPfade] = useState<Idee[]>([])
@@ -117,6 +119,8 @@ export function NeueBewerbungPage() {
   const [liestPdf, setLiestPdf] = useState(false)
   const [hinweise, setHinweise] = useState('')
   const [kreativitaet, setKreativitaet] = useState<Kreativitaet>(3)
+  /** false: erst prüfen, ob sich die Bewerbung lohnt. true: Anschreiben gleich mitschreiben. */
+  const [gleichSchreiben, setGleichSchreiben] = useState(false)
 
   const [laeuft, setLaeuft] = useState(false)
   const [sekunden, setSekunden] = useState(0)
@@ -230,13 +234,15 @@ export function NeueBewerbungPage() {
     setDuplikat(null)
 
     // Kommt der Text aus der Stellensuche, wandert der Link zur Anzeige mit in die Bewerbung.
-    const herkunft = quelle === 'text' && text === (vorgabe.job_text ?? '').trim() ? vorgabe.job_url : undefined
+    const herkunft =
+      quelle !== 'url' && (vorgabe.text_selbst || text === (vorgabe.job_text ?? '').trim()) ? vorgabe.job_url : undefined
     const ergebnis = await erstelleBewerbung({
       ...(text ? { job_text: text, ...(herkunft ? { job_url: herkunft } : {}) } : { job_url: url }),
       ...(pfadId && pfade.some((pfad) => pfad.id === pfadId) ? { pfad_id: pfadId } : {}),
       hinweise: hinweise.trim() || undefined,
       kreativitaet,
       trotz_duplikat: trotzDuplikat,
+      nur_pruefen: !gleichSchreiben,
     })
 
     sendetGerade.current = false
@@ -301,16 +307,27 @@ export function NeueBewerbungPage() {
       <div>
         <h1 className="text-2xl font-semibold">Neue Bewerbung</h1>
         <p className="mt-1 text-gray-600">
-          Füge die Stellenanzeige ein. Die App schreibt daraus einen Entwurf, den du danach prüfen und anpassen kannst.
+          Füge die Stellenanzeige ein. Die App prüft zuerst, wie gut du passt und wo Lücken sind. Danach entscheidest
+          du, ob und wie das Anschreiben geschrieben wird.
         </p>
       </div>
 
       <fieldset id="stellenanzeige" disabled={laeuft} className="space-y-4 rounded-lg border border-gray-200 bg-white p-4">
         <legend className="px-1 font-medium">Stellenanzeige</legend>
-        {vorgabe.titel && (
+        {vorgabe.titel && !vorgabe.text_selbst && (
           <p className="rounded-md bg-petrol-hell/60 px-3 py-2 text-sm">
             Aus der Stellensuche übernommen: <span className="font-medium">{vorgabe.titel}</span>. Prüf den Text, bevor du
             startest.
+          </p>
+        )}
+        {vorgabe.text_selbst && vorgabe.job_url && (
+          <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-950">
+            Zu <span className="font-medium">{vorgabe.titel ?? 'dieser Anzeige'}</span> gibt es hier keinen Volltext.{' '}
+            <a href={vorgabe.job_url} target="_blank" rel="noopener noreferrer" className="font-medium underline">
+              Anzeige öffnen
+            </a>
+            , den ganzen Text markieren und kopieren (Strg+A, Strg+C) und unten einfügen. Der Link bleibt an der
+            Bewerbung gespeichert.
           </p>
         )}
 
@@ -433,6 +450,20 @@ export function NeueBewerbungPage() {
           />
         </Eingabefeld>
         <KreativitaetAuswahl wert={kreativitaet} onAendern={setKreativitaet} gesperrt={laeuft} />
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={gleichSchreiben}
+            onChange={(e) => setGleichSchreiben(e.target.checked)}
+            className="mt-0.5 h-4 w-4 accent-petrol"
+          />
+          <span>
+            Anschreiben gleich mitschreiben
+            <span className="block text-xs text-gray-500">
+              Schneller, aber ohne deine Entscheidungen zu den Lücken. Ohne Haken siehst du erst die Prüfung.
+            </span>
+          </span>
+        </label>
       </fieldset>
 
       {meldung && <MeldungAnzeige meldung={meldung} />}
@@ -449,10 +480,10 @@ export function NeueBewerbungPage() {
         <div className="rounded-lg border border-petrol-rand bg-petrol-hell p-4" role="status">
           <div className="flex items-center gap-3">
             <span className="h-5 w-5 animate-spin rounded-full border-2 border-petrol border-t-transparent" />
-            <span className="font-medium text-petrol">{statusText}</span>
+            <span className="text-schimmer font-medium">{statusText}</span>
           </div>
           <p className="mt-2 text-sm text-petrol/80">
-            Die Maschine arbeitet – das dauert meist 30 bis 90 Sekunden ({sekunden} s). Bitte lass diese Seite offen.
+            Die Maschine arbeitet – {gleichSchreiben ? 'das dauert meist 30 bis 90 Sekunden' : 'die Prüfung dauert meist 15 bis 40 Sekunden'} ({sekunden} s). Bitte lass diese Seite offen.
           </p>
         </div>
       ) : (
@@ -462,7 +493,7 @@ export function NeueBewerbungPage() {
             disabled={liestPdf}
             className="rounded-md bg-petrol px-5 py-2 font-medium text-white hover:bg-petrol-dunkel disabled:opacity-50"
           >
-            Anschreiben erstellen
+            {gleichSchreiben ? 'Prüfen und Anschreiben erstellen' : 'Anzeige prüfen'}
           </button>
         )
       )}

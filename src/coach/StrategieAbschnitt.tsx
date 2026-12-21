@@ -24,6 +24,8 @@ function Fortschritt() {
 interface StrategieAbschnittProps {
   ideen: Idee[]
   onSpeichern: (id: string, aenderung: IdeeAenderung) => void
+  /** Ziel direkt als Pfad festlegen. Fehlt, wenn keine weiteren Pfade möglich sind. */
+  onFestlegen?: (idee: Idee, aenderung: IdeeAenderung) => void
   onVorschlagen: () => void
   speichertId: string | null
   schlaegtVor: boolean
@@ -34,6 +36,7 @@ interface StrategieAbschnittProps {
 export function StrategieAbschnitt({
   ideen,
   onSpeichern,
+  onFestlegen,
   onVorschlagen,
   speichertId,
   schlaegtVor,
@@ -68,6 +71,7 @@ export function StrategieAbschnitt({
         ideen={gruppen.erforschen}
         kennzeichen={(idee) => (idee.pfad_seit ? (idee.pfad_haupt ? 'Hauptpfad' : 'Pfad') : 'Im Zielpool')}
         onSpeichern={onSpeichern}
+        onFestlegen={onFestlegen}
         speichertId={speichertId}
         gesperrt={schlaegtVor}
       />
@@ -76,6 +80,7 @@ export function StrategieAbschnitt({
         leer="Noch keine neuen Vorschläge."
         ideen={gruppen.vorschlag}
         onSpeichern={onSpeichern}
+        onFestlegen={onFestlegen}
         speichertId={speichertId}
         gesperrt={schlaegtVor}
       />
@@ -87,6 +92,7 @@ export function StrategieAbschnitt({
             ideen={gruppen.zurueckgestellt}
             leer="Nichts zurückgestellt."
             onSpeichern={onSpeichern}
+            onFestlegen={onFestlegen}
             speichertId={speichertId}
             gesperrt={schlaegtVor}
           />
@@ -102,6 +108,7 @@ function IdeenGruppe({
   ideen,
   kennzeichen,
   onSpeichern,
+  onFestlegen,
   speichertId,
   gesperrt,
 }: {
@@ -110,6 +117,8 @@ function IdeenGruppe({
   ideen: Idee[]
   kennzeichen?: (idee: Idee) => string
   onSpeichern: (id: string, aenderung: IdeeAenderung) => void
+  /** Ziel direkt als Pfad festlegen. Fehlt, wenn keine weiteren Pfade möglich sind. */
+  onFestlegen?: (idee: Idee, aenderung: IdeeAenderung) => void
   speichertId: string | null
   gesperrt: boolean
 }) {
@@ -121,6 +130,7 @@ function IdeenGruppe({
         leer={leer}
         kennzeichen={kennzeichen}
         onSpeichern={onSpeichern}
+        onFestlegen={onFestlegen}
         speichertId={speichertId}
         gesperrt={gesperrt}
       />
@@ -133,6 +143,7 @@ function IdeenListe({
   leer,
   kennzeichen,
   onSpeichern,
+  onFestlegen,
   speichertId,
   gesperrt,
 }: {
@@ -140,6 +151,8 @@ function IdeenListe({
   leer: string
   kennzeichen?: (idee: Idee) => string
   onSpeichern: (id: string, aenderung: IdeeAenderung) => void
+  /** Ziel direkt als Pfad festlegen. Fehlt, wenn keine weiteren Pfade möglich sind. */
+  onFestlegen?: (idee: Idee, aenderung: IdeeAenderung) => void
   speichertId: string | null
   gesperrt: boolean
 }) {
@@ -152,6 +165,7 @@ function IdeenListe({
           idee={idee}
           kennzeichen={kennzeichen?.(idee)}
           onSpeichern={(aenderung) => onSpeichern(idee.id, aenderung)}
+          onFestlegen={onFestlegen ? (aenderung) => onFestlegen(idee, aenderung) : undefined}
           speichert={speichertId === idee.id}
           gesperrt={gesperrt}
         />

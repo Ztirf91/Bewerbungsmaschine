@@ -4,7 +4,7 @@ Die App ruft dieselben Pfade wie früher bei n8n auf:
 
 | Pfad | Function |
 |---|---|
-| `bewerbung/erstellen`, `bewerbung/neu-schreiben` | `bewerbung` |
+| `bewerbung/erstellen`, `bewerbung/neu-schreiben`, `bewerbung/eintragen` (ohne KI) | `bewerbung` |
 | `lebenslauf/erstellen`, `lebenslauf/anpassen` | `lebenslauf` |
 | `coach/sitzung`, `coach/bild`, `coach/welt-karte`, `coach/pfad`, `coach/pfad-pruefung`, `coach/konflikte`, `coach/gespraech`, `coach/strategie` | `coach` |
 | `zugang/melden`, `zugang/entscheiden` | `zugang` |
@@ -62,6 +62,33 @@ In `.env.local` `VITE_KI_BASE_URL` setzen (siehe oben), Dev-Server neu starten.
 1. Eingeloggt „Neue Bewerbung“ mit einer kurzen Test-Anzeige.
 2. Bei Fehler: Dashboard → **Edge Functions → Logs**.
 3. OpenAI-Guthaben prüfen, wenn die Logs `OpenAI antwortet mit 401/429` zeigen.
+
+## Weitere Quellen für die Stellensuche
+
+Ohne weitere Einrichtung durchsucht `stellen/suche` die Jobsuche der Bundesagentur und Arbeitnow (offene Schnittstelle ohne Schlüssel, ohne eigene Suche: die Function holt die neuesten Anzeigen und sucht selbst darin). Mit einem kostenlosen Zugang bei [Adzuna](https://developer.adzuna.com) kommt eine Suchmaschine dazu, die Anzeigen vieler Portale und Firmenseiten bündelt:
+
+```bash
+supabase secrets set ADZUNA_APP_ID=...
+supabase secrets set ADZUNA_APP_KEY=...
+supabase functions deploy stellen
+```
+
+Dasselbe gilt für [Jooble](https://jooble.org/api/about) (Schlüssel per Formular, kostenlos). Die Länderadresse muss zum Schlüssel passen, Vorgabe ist `de.jooble.org`:
+
+```bash
+supabase secrets set JOOBLE_API_KEY=...
+# nur wenn der Schlüssel zu einer anderen Adresse gehört:
+supabase secrets set JOOBLE_HOST=jooble.org
+supabase functions deploy stellen
+```
+
+Der Aufruf an Jooble ist nach der Dokumentation gebaut und noch nicht mit einem echten Schlüssel geprüft.
+
+Adzuna und Jooble liefern je Anzeige nur einen Auszug. Für die Bewerbung öffnet die Person die Anzeige und fügt den Text selbst ein.
+
+Die Bundesagentur wird über die Fassung 6 ihrer Suche abgefragt (`/pc/v6/jobs`, Liste unter `ergebnisliste`, bis zu 100 Stellen je Seite, geprüft am 20.12.2026). Die ältere Fassung 4 liefert keine Treffer mehr. Ändert die Bundesagentur die Schnittstelle erneut, kommt wieder eine leere Liste: Dann die Feldnamen in `sucheBundesagentur` anpassen.
+
+Antwortet die Bundesagentur nicht, steht der Status in den Logs der Function (`jobsuche 403` = gesperrt, `jobsuche 0` = keine Antwort in der Zeit).
 
 ## Freigabe per Mail
 

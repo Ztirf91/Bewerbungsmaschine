@@ -159,7 +159,7 @@ export async function loescheProfilfoto(userId: string) {
 
 const TRACKER_SPALTEN =
   // passung:passungsplan->>passung holt nur dieses eine Feld aus dem JSON – nicht den ganzen Passungsplan.
-  'id, erstellt_am, firma, stelle, ort, bewerbungsfrist, status, beworben_am, naechster_schritt, naechster_schritt_am, passung:passungsplan->>passung'
+  'id, erstellt_am, aktualisiert_am, firma, stelle, ort, job_url, bewerbungsfrist, status, beworben_am, interview_termin, naechster_schritt, naechster_schritt_am, passung:passungsplan->>passung'
 
 /** true, wenn eine Spalte aus supabase/migrations/20261218_pfade_stellen_gespraech.sql noch fehlt. */
 export function spalteFehlt(error: PostgrestError | null): boolean {
@@ -219,6 +219,30 @@ export async function aendereStatus(id: string, status: BewerbungStatus) {
     'pfad_id',
   )
   return { bewerbung: data as BewerbungKurz | null, error }
+}
+
+/**
+ * Ändert im Tracker den nächsten Schritt samt Datum und gibt die Zeile zurück, wie sie danach aussieht.
+ * Leere Werte (null) nehmen den Schritt weg.
+ */
+export async function setzeNaechstenSchritt(id: string, schritt: string | null, am: string | null) {
+  const { data, error } = await mitNeuenSpalten(
+    (spalten) =>
+      supabase.from('bewerbungen').update({ naechster_schritt: schritt, naechster_schritt_am: am }).eq('id', id).select(spalten).single(),
+    TRACKER_SPALTEN,
+    'pfad_id',
+  )
+  return { bewerbung: data as BewerbungKurz | null, error }
+}
+
+/**
+ * Löscht mehrere Bewerbungen auf einmal. RLS sorgt dafür, dass es nur die eigenen trifft.
+ * Gibt zurück, welche wirklich gelöscht wurden: Fehlt das Recht zum Löschen, meldet die Datenbank
+ * keinen Fehler, sondern löscht einfach nichts.
+ */
+export async function loescheBewerbungen(ids: string[]) {
+  const { data, error } = await supabase.from('bewerbungen').delete().in('id', ids).select('id')
+  return { geloescht: ((data ?? []) as { id: string }[]).map((zeile) => zeile.id), error }
 }
 
 /** Ordnet eine Bewerbung einem Pfad zu (oder keinem, mit null). */
@@ -290,11 +314,37 @@ export async function ladeVerlauf(bewerbungId: string) {
  * KI-Nutzung. RLS liefert der Person nur die eigenen Zeilen, Admins alle.
  * Höchstens 5000 Zeilen, neueste zuerst – für den kleinen Nutzerkreis reicht das.
  */
-export async function ladeKiNutzung() {
+export async function ladeKiNutzung(anzahl = 50) {
   const { data, error } = await supabase
     .from('ki_nutzung')
     .select('id, user_id, email, erstellt_am, pfad, modell, tokens_ein, tokens_aus, kosten_usd')
     .order('erstellt_am', { ascending: false })
-    .limit(5000)
+    .limit(anzahl)
   return { eintraege: (data ?? []) as KiNutzung[], error }
+}
+
+export interface KiNutzungSumme {
+  user_id: string
+  email: string | null
+  aufrufe: number
+  tokens_ein: number
+  tokens_aus: number
+  kosten_usd: number
+}
+
+/**
+ * Summen je Person, in der Datenbank gerechnet (Funktion ki_nutzung_summen aus 20261220_ki_nutzung.sql).
+ * `fehlt` ist true, solange die Funktion noch nicht angelegt ist. Dann rechnet die Seite aus den Zeilen.
+ */
+export async function ladeKiNutzungSummen() {
+  const { data, error } = await supabase.rpc('ki_nutzung_summen')
+  const summen = ((data ?? []) as Record<string, unknown>[]).map((zeile) => ({
+    user_id: String(zeile.user_id),
+    email: typeof zeile.email === 'string' ? zeile.email : null,
+    aufrufe: Number(zeile.aufrufe) || 0,
+    tokens_ein: Number(zeile.tokens_ein) || 0,
+    tokens_aus: Number(zeile.tokens_aus) || 0,
+    kosten_usd: Number(zeile.kosten_usd) || 0,
+  }))
+  return { summen: summen as KiNutzungSumme[], fehlt: Boolean(error && (error.code === 'PGRST202' || error.code === '42883')), error }
 }

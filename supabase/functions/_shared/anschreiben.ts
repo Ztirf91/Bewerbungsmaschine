@@ -85,6 +85,8 @@ export interface AnschreibenTeile {
   grussformel: string
   absender_name: string
   leitsaetze?: string[]
+  /** Welche Anforderung in welchem Absatz belegt ist. absatz 0 = kommt im Brief nicht vor. */
+  abdeckung?: { anforderung: string; absatz: number }[]
 }
 
 export function setzeZusammen(t: AnschreibenTeile): string {
@@ -147,6 +149,17 @@ export function alsAnschreiben(roh: unknown, fallbackName = ''): AnschreibenTeil
     const leitsaetze = o.leitsaetze.filter((x): x is string => typeof x === 'string').map((x) => x.trim())
     if (leitsaetze.length) teile.leitsaetze = leitsaetze
   }
+  if (Array.isArray(o.abdeckung)) {
+    const abdeckung = o.abdeckung
+      .map((x) => (typeof x === 'object' && x !== null ? (x as Record<string, unknown>) : {}))
+      .map((x) => ({
+        anforderung: typeof x.anforderung === 'string' ? x.anforderung.trim().slice(0, 300) : '',
+        absatz: Math.max(0, Math.min(9, Math.round(Number(x.absatz) || 0))),
+      }))
+      .filter((x) => x.anforderung)
+      .slice(0, 12)
+    if (abdeckung.length) teile.abdeckung = abdeckung
+  }
   return teile
 }
 
@@ -181,6 +194,7 @@ Antworte nur mit JSON:
     "luecken": [],
     "umgang_mit_luecken": "",
     "motivation_anker": [],
+    "firma_bezug": [],
     "sprachniveau": ""
   }
 }
@@ -191,7 +205,11 @@ Regeln:
 - zuordnung: die wichtigsten Anforderungen der Anzeige, jeweils mit Beleg aus dem Lebenslauf.
 - profiltyp: erfahren wenn die Person die Rolle schon ähnlich gemacht hat; quereinstieg bei übertragbarer Erfahrung; einstieg sonst.
 - passung hoch/mittel/gering nach Abdeckung der Kernanforderungen.
-- kernbotschaft: ein Satz, was die Person für diese Stelle ausmacht.`
+- kernbotschaft: ein Satz in der Ich-Form, ohne den Namen der Person, was sie für diese Stelle ausmacht.
+- zuordnung: 4 bis 7 Einträge. beleg nennt Arbeitgeber, Aufgabe und, wenn der Lebenslauf es hergibt, ein Ergebnis mit Zahl. Gibt es keinen Beleg, bleibt beleg leer und staerke ist "schwach".
+- luecken: höchstens 5, jede höchstens 14 Wörter, nur was für diese Stelle wirklich zählt. Keine Lücke nennen, die in zuordnung schon als direkt oder übertragbar belegt ist.
+- firma_bezug: bis zu 3 konkrete Dinge aus der Anzeige über Firma, Team oder Aufgabe, an die ein Brief anknüpfen kann. Nichts Allgemeines, nichts Erfundenes.
+- heute steht in der Anfrage. Rechne Zeitangaben dagegen: Was laut Lebenslauf schon vorbei ist, gilt als abgeschlossen; was noch läuft, als laufend. Keine veralteten Aussagen wie „noch nicht abgeschlossen“, wenn das Enddatum vor heute liegt.`
 
 export const BRIEF_PROMPT = `Du schreibst ein Bewerbungsanschreiben auf Deutsch.
 ${SCHREIBREGEL}
@@ -204,15 +222,23 @@ Antworte nur mit JSON:
   "schlusssatz": "",
   "grussformel": "Mit freundlichen Grüßen",
   "absender_name": "",
-  "leitsaetze": ["Kerngedanke je Absatz des Haupttexts, gleiche Reihenfolge"]
+  "leitsaetze": ["Kerngedanke je Absatz des Haupttexts, gleiche Reihenfolge"],
+  "abdeckung": [{ "anforderung": "", "absatz": 1 }]
 }
 
 Regeln:
 - Nur Fakten aus Lebenslauf, Ergänzungen und Analyse. Nichts erfinden.
 - Anrede aus den Eckdaten; fehlt die Person: „Sehr geehrte Damen und Herren,“
-- Haupttext: 3 bis 5 Absätze. Jeder Absatz eine klare Aussage mit Beleg.
+- Haupttext: 3 bis 5 Absätze, zusammen 180 bis 280 Wörter. Jeder Absatz eine klare Aussage mit Beleg.
+- Der erste Absatz beginnt bei der Firma oder der Aufgabe, nicht bei der Person: ein konkreter Punkt aus firma_bezug oder der Anzeige, dann erst die Verbindung zur eigenen Arbeit. Kein Satz über sich selbst als Einstieg.
+- Den Lebenslauf nicht nacherzählen. Höchstens drei Stationen, jede nur mit dem, was für diese Stelle zählt: was getan wurde und was dabei herauskam.
+- Steht im Lebenslauf oder in den Ergänzungen ein Ergebnis mit Zahl, das zur Stelle passt, kommt mindestens eines in den Brief. Keine Zahl erfinden.
+- passungsplan.eigene_belege (kann fehlen) hat die Person selbst nachgetragen. Sie gelten als Fakten wie der Lebenslauf und gehen vor, wenn sie eine Anforderung besser belegen.
+- passungsplan.luecken_plan (kann fehlen) sagt je Lücke, wie damit umzugehen ist. "ueberbruecken": mit dem nächstliegenden echten Beleg zeigen, dass die Person das leisten kann, ohne die Lücke zu benennen. "ansprechen": ein ruhiger, ehrlicher Satz, ohne Entschuldigung und ohne „leider“, gefolgt von dem, was stattdessen da ist. "weglassen": im Brief nicht erwähnen. Hat die Lücke ein Feld beleg, ist das eine Angabe der Person und darf verwendet werden.
+- abdeckung: für jede Anforderung aus passungsplan.zuordnung ein Eintrag { "anforderung": wie dort, "absatz": Nummer des Absatzes im Haupttext, der sie belegt }. Kommt sie im Brief nicht vor, absatz 0. Ehrlich bleiben: nur zählen, was wirklich im Absatz steht.
 - Schlusssatz: konkret und ruhig, ohne „würde mich freuen“.
-- Kreativitätsstufe steht in der Anfrage und steuert Ton und Einstieg.`
+- Kreativitätsstufe steht in der Anfrage und steuert Ton und Einstieg.
+- coach_kontext (kann fehlen) stammt aus dem Karrierecoach: was die Person antreibt, wohin sie will, wofür dieser Pfad steht. Das ist Hintergrund, kein Stoff. Er darf die Auswahl der Belege, die Gewichtung und die Begründung der Motivation leise lenken. Nicht zitieren, nicht nacherzählen, den Coach nie erwähnen. Keine Fakten daraus übernehmen, die nicht auch im Lebenslauf oder in den Ergänzungen stehen. Zweifel, Ängste und Privates daraus gehören nie in den Brief. Passt der Hintergrund nicht zur Stelle, bleibt er ungenutzt.`
 
 export const ABSATZ_PROMPT = `Du überarbeitest einzelne Absätze eines Bewerbungsanschreibens auf Deutsch.
 ${SCHREIBREGEL}
@@ -223,4 +249,5 @@ Antworte nur mit JSON:
 Regeln:
 - Nur die genannten Absätze umschreiben. nr bleibt gleich.
 - Nur Fakten aus Analyse und Lebenslauf. Nichts erfinden.
-- Kurze, ungleiche Sätze. Eine Sache pro Satz.`
+- Kurze, ungleiche Sätze. Eine Sache pro Satz.
+- coach_kontext (kann fehlen) stammt aus dem Karrierecoach: was die Person antreibt, wohin sie will, wofür dieser Pfad steht. Das ist Hintergrund, kein Stoff. Er darf die Auswahl der Belege, die Gewichtung und die Begründung der Motivation leise lenken. Nicht zitieren, nicht nacherzählen, den Coach nie erwähnen. Keine Fakten daraus übernehmen, die nicht auch im Lebenslauf oder in den Ergänzungen stehen. Zweifel, Ängste und Privates daraus gehören nie in den Brief. Passt der Hintergrund nicht zur Stelle, bleibt er ungenutzt.`

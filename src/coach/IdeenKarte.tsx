@@ -11,9 +11,11 @@ interface IdeenKarteProps {
   speichert: boolean
   gesperrt: boolean
   kennzeichen?: string
+  /** Direkt als Pfad festlegen, mit den Angaben aus der Karte. Fehlt, wenn die Obergrenze erreicht ist. */
+  onFestlegen?: (aenderung: IdeeAenderung) => void
 }
 
-export function IdeenKarte({ idee, onSpeichern, speichert, gesperrt, kennzeichen }: IdeenKarteProps) {
+export function IdeenKarte({ idee, onSpeichern, speichert, gesperrt, kennzeichen, onFestlegen }: IdeenKarteProps) {
   const [stern, setStern] = useState(idee.stern_satz)
   const [strecke, setStrecke] = useState<Strecke>(idee.strecke)
   const [blick, setBlick] = useState(idee.naechster_blick)
@@ -28,7 +30,6 @@ export function IdeenKarte({ idee, onSpeichern, speichert, gesperrt, kennzeichen
   return (
     <article className="space-y-3 rounded-lg border border-gray-200 bg-white p-4">
       {kennzeichen && <p className="text-xs font-medium text-petrol">{kennzeichen}</p>}
-      {!idee.pfad_seit && <p className="text-sm text-gray-500">Du musst dich nicht festlegen.</p>}
       <h3 className="text-lg font-semibold">{idee.titel}</h3>
       <StreckeAnzeige wert={strecke} />
       <p className="text-sm">
@@ -67,15 +68,31 @@ export function IdeenKarte({ idee, onSpeichern, speichert, gesperrt, kennzeichen
         <span className="font-medium">Welt. </span>
         {idee.welt_satz}
       </p>
+      {!idee.pfad_seit && (
+        <p className="text-xs text-gray-600">
+          Ein Pfad ist ein Ziel, auf das du dich jetzt bewirbst: Er erscheint in der Stellensuche und im Tracker. Du kannst
+          ihn jederzeit wieder lösen.
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
         {geaendert && (
           <button type="button" onClick={() => speichern(idee.status)} disabled={blockiert || !stern.trim()} className={knopf}>
             {speichert ? 'Wird gespeichert …' : 'Speichern'}
           </button>
         )}
+        {!idee.pfad_seit && onFestlegen && (
+          <button
+            type="button"
+            onClick={() => onFestlegen({ status: 'erforschen', stern_satz: stern.trim(), strecke, naechster_blick: blick.trim() })}
+            disabled={blockiert || !stern.trim()}
+            className={knopf}
+          >
+            Als Pfad festlegen
+          </button>
+        )}
         {idee.status !== 'erforschen' && (
-          <button type="button" onClick={() => speichern('erforschen')} disabled={blockiert || !stern.trim()} className={knopf}>
-            Weiter erforschen
+          <button type="button" onClick={() => speichern('erforschen')} disabled={blockiert || !stern.trim()} className={knopfLeise}>
+            Erst nur merken
           </button>
         )}
         {idee.status !== 'zurueckgestellt' && (

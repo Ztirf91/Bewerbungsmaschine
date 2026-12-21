@@ -202,6 +202,28 @@ export interface Passungsplan {
   umgang_mit_luecken?: string
   motivation_anker?: string[]
   sprachniveau?: string
+  /** Konkrete Anknüpfungspunkte aus der Anzeige (neuere Analysen). */
+  firma_bezug?: string[]
+  /** Entscheidung der Person je Lücke, aus dem Schritt „Prüfen“. */
+  luecken_plan?: LueckenEntscheidung[]
+  /** Belege, die die Person selbst nachgetragen hat. */
+  eigene_belege?: EigenerBeleg[]
+  /** Wünsche vom Formular „Neue Bewerbung“, bis das Anschreiben geschrieben ist. */
+  hinweise?: string
+}
+
+export type LueckenUmgang = 'ueberbruecken' | 'ansprechen' | 'weglassen'
+
+export interface LueckenEntscheidung {
+  luecke: string
+  umgang: LueckenUmgang
+  /** Was die Person dazu doch vorweisen kann. Leer, wenn nichts. */
+  beleg: string
+}
+
+export interface EigenerBeleg {
+  anforderung: string
+  beleg: string
 }
 
 /** Felder, die der Nutzer auf der Bewerbungsseite selbst ändern darf. */
@@ -226,12 +248,15 @@ export type BewerbungKurz = Pick<
   Bewerbung,
   | 'id'
   | 'erstellt_am'
+  | 'aktualisiert_am'
   | 'firma'
   | 'stelle'
   | 'ort'
+  | 'job_url'
   | 'bewerbungsfrist'
   | 'status'
   | 'beworben_am'
+  | 'interview_termin'
   | 'naechster_schritt'
   | 'naechster_schritt_am'
 > & {
@@ -264,6 +289,8 @@ export interface ErstellenAnfrage {
   trotz_duplikat: boolean
   /** Pfad aus dem Karrierecoach, zu dem die Bewerbung zählt. */
   pfad_id?: string
+  /** true: nur Anzeige prüfen und Bewerbung anlegen, das Anschreiben kommt später. */
+  nur_pruefen?: boolean
 }
 
 export interface AnschreibenTeile {
@@ -275,6 +302,8 @@ export interface AnschreibenTeile {
   absender_name: string
   /** Kerngedanke je Absatz des Haupttexts (gleiche Reihenfolge). Fehlt bei älteren Anschreiben. */
   leitsaetze?: string[]
+  /** Welche Anforderung die KI in welchem Absatz belegt hat (0 = gar nicht). Stand der letzten KI-Fassung. */
+  abdeckung?: { anforderung: string; absatz: number }[]
 }
 
 /** Antwort 200 */
@@ -283,8 +312,9 @@ export interface ErstellenErfolg {
   bewerbung_id: string
   eckdaten?: Record<string, unknown>
   passung?: { profiltyp: string; passung: string; kernbotschaft: string; luecken: string[] }
-  anschreiben: AnschreibenTeile
-  qualitaet: { woerter: number; floskeln: string[] }
+  /** null, wenn nur geprüft wurde. */
+  anschreiben: AnschreibenTeile | null
+  qualitaet: { woerter: number; floskeln: string[] } | null
 }
 
 /** Antwort 409 */
@@ -300,6 +330,8 @@ export interface NeuSchreibenAnfrage {
   bewerbung_id: string
   kreativitaet: Kreativitaet
   wuensche?: string
+  luecken_plan?: LueckenEntscheidung[]
+  eigene_belege?: EigenerBeleg[]
 }
 
 /** Ein markierter Absatz mit Änderungswunsch (nr zählt ab 1 im Haupttext). */

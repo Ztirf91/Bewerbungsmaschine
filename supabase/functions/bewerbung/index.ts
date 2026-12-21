@@ -1,4 +1,5 @@
-// Edge Function: bewerbung/erstellen und bewerbung/neu-schreiben
+// Edge Function: bewerbung/erstellen, bewerbung/neu-schreiben und bewerbung/eintragen
+// eintragen legt eine Bewerbung von Hand an, ohne KI: für alles, was außerhalb der App abgeschickt wurde.
 // Ersetzt die n8n-Workflows. Verträge: CLAUDE.md §5 und n8n/anschreiben.md
 
 import {
@@ -27,7 +28,56 @@ import {
 bediene({
   erstellen: erstelle,
   'neu-schreiben': neuSchreiben,
+  eintragen: trageEin,
 })
+
+const STATUS_ERLAUBT = ['Entwurf', 'Beworben', 'Interview', 'Absage', 'Zusage', 'Zurückgezogen']
+const KANAL_ERLAUBT = ['Portal', 'E-Mail', 'Initiativ', 'Empfehlung']
+
+/**
+ * Trägt eine Bewerbung von Hand ein. Kein KI-Aufruf, kein Anschreiben.
+ * Angelegt wird wie bei erstellen mit der Service-Role, die user_id setzt die Function selbst.
+ */
+async function trageEin(k: Kontext): Promise<Response> {
+  const firma = text(k.body.firma, 200)
+  const stelle = text(k.body.stelle, 200)
+  if (!firma || !stelle) return fehler(400, 'zu_wenig_angaben', 'Firma und Stelle braucht es mindestens.')
+
+  if (k.body.trotz_duplikat !== true) {
+    const frueher = await findeDuplikat(k, firma, stelle)
+    if (frueher) return antwort(409, { status: 'duplikat', frueher })
+  }
+
+  const status = STATUS_ERLAUBT.includes(text(k.body.status, 20)) ? text(k.body.status, 20) : 'Beworben'
+  const kanal = text(k.body.kanal, 20)
+  const jobUrl = text(k.body.job_url, 2_000)
+  const termin = text(k.body.interview_termin, 40)
+  const pfadId = await eigenerPfad(k, text(k.body.pfad_id, 60))
+
+  const { data, error } = await k.admin
+    .from('bewerbungen')
+    .insert({
+      user_id: k.user.id,
+      firma,
+      stelle,
+      ort: text(k.body.ort, 200) || null,
+      job_url: /^https?:\/\//i.test(jobUrl) ? jobUrl : null,
+      job_text: text(k.body.job_text, 30_000) || null,
+      bewerbungsfrist: datumOderNull(k.body.bewerbungsfrist),
+      status,
+      // Ohne Datum setzt der Trigger beim Status „Beworben“ das heutige.
+      beworben_am: datumOderNull(k.body.beworben_am),
+      kanal: KANAL_ERLAUBT.includes(kanal) ? kanal : null,
+      interview_termin: termin && !Number.isNaN(Date.parse(termin)) ? new Date(termin).toISOString() : null,
+      notizen: text(k.body.notizen, 4_000) || null,
+      ...(pfadId ? { pfad_id: pfadId } : {}),
+    })
+    .select('id')
+    .single()
+
+  if (error || !data) throw new Error(`Speichern: ${error?.message ?? 'keine id'}`)
+  return antwort(200, { status: 'ok', bewerbung_id: data.id })
+}
 
 async function erstelle(k: Kontext): Promise<Response> {
   const jobUrl = text(k.body.job_url, 2_000)
@@ -35,6 +85,8 @@ async function erstelle(k: Kontext): Promise<Response> {
   const hinweise = text(k.body.hinweise, 4_000)
   const kreativitaet = Number(k.body.kreativitaet) || 3
   const trotzDuplikat = k.body.trotz_duplikat === true
+  // Erst prüfen, dann schreiben: Ohne Anschreiben kostet die Bewerbung nur die Analyse.
+  const nurPruefen = k.body.nur_pruefen === true
 
   if (!jobText && !jobUrl) {
     return fehler(400, 'keine_anzeige', 'Bitte Stellenanzeige als Text oder URL angeben.')
@@ -51,6 +103,7 @@ async function erstelle(k: Kontext): Promise<Response> {
   const pfadId = await eigenerPfad(k, text(k.body.pfad_id, 60))
 
   const analyse = await kiJson(ANALYSE_PROMPT, {
+    heute: new Date().toISOString().slice(0, 10),
     stellenanzeige: jobText.slice(0, 12_000),
     lebenslauf: profil.cv,
     ergaenzungen: profil.zusatz,
@@ -68,6 +121,35 @@ async function erstelle(k: Kontext): Promise<Response> {
     }
   }
 
+  if (nurPruefen) {
+    // Wünsche vom Formular aufheben, damit sie beim Schreiben wieder da sind.
+    const wuensche = text(k.body.hinweise_roh, 4_000)
+    if (wuensche) passungsplan.hinweise = wuensche
+    const { data, error } = await k.admin
+      .from('bewerbungen')
+      .insert({
+        user_id: k.user.id,
+        firma,
+        stelle,
+        ort: text(eckdaten.ort, 200) || null,
+        job_url: jobUrl || null,
+        job_text: jobText,
+        bewerbungsfrist: datumOderNull(eckdaten.bewerbungsfrist),
+        status: 'Entwurf',
+        profiltyp: text(passungsplan.profiltyp, 40) || null,
+        kreativitaet: String(kreativitaet),
+        eckdaten,
+        passungsplan,
+        ...(pfadId ? { pfad_id: pfadId } : {}),
+      })
+      .select('id')
+      .single()
+    if (error || !data) throw new Error(`Speichern: ${error?.message ?? 'keine id'}`)
+    return antwort(200, { status: 'ok', bewerbung_id: data.id, eckdaten, anschreiben: null, qualitaet: null })
+  }
+
+  const coach = await ladeCoachKontext(k, pfadId)
+
   let brief = await schreibeBrief({
     jobText,
     profil,
@@ -75,6 +157,7 @@ async function erstelle(k: Kontext): Promise<Response> {
     passungsplan,
     hinweise,
     kreativitaet,
+    coach,
   })
   const floskeln = findeFloskeln(brief)
   if (floskeln.length > 0) {
@@ -162,6 +245,10 @@ async function neuSchreiben(k: Kontext): Promise<Response> {
 
   const eckdaten = alsObjekt(bewerbung.eckdaten)
   const passungsplan = alsObjekt(bewerbung.passungsplan)
+  // Entscheidungen aus dem Schritt „Prüfen“: Umgang je Lücke und selbst nachgetragene Belege.
+  const planGeaendert = uebernehmeEntscheidungen(passungsplan, k.body)
+  const coach = await ladeCoachKontext(k, await pfadDerBewerbung(k, bewerbungId))
+  const hatBrief = Boolean(text(alsObjekt(bewerbung.anschreiben_json).haupttext, 50))
 
   let brief = await schreibeBrief({
     jobText: text(bewerbung.job_text, 30_000),
@@ -170,7 +257,8 @@ async function neuSchreiben(k: Kontext): Promise<Response> {
     passungsplan,
     hinweise: wuensche,
     kreativitaet,
-    bisher: alsObjekt(bewerbung.anschreiben_json),
+    coach,
+    ...(hatBrief ? { bisher: alsObjekt(bewerbung.anschreiben_json) } : {}),
   })
   const floskeln = findeFloskeln(brief)
   if (floskeln.length > 0) {
@@ -181,7 +269,8 @@ async function neuSchreiben(k: Kontext): Promise<Response> {
       passungsplan,
       hinweise: `${wuensche}\n\nVermeide diese Treffer aus dem ersten Entwurf: ${floskeln.join(', ')}`,
       kreativitaet,
-      bisher: alsObjekt(bewerbung.anschreiben_json),
+      coach,
+      ...(hatBrief ? { bisher: alsObjekt(bewerbung.anschreiben_json) } : {}),
       vorher: brief,
     })
   }
@@ -194,6 +283,7 @@ async function neuSchreiben(k: Kontext): Promise<Response> {
       anschreiben,
       anschreiben_json: brief,
       kreativitaet: String(kreativitaet),
+      ...(planGeaendert ? { passungsplan } : {}),
     })
     .eq('id', bewerbungId)
     .eq('user_id', k.user.id)
@@ -224,6 +314,7 @@ async function umschreibeAbsaetze(k: Kontext): Promise<Response> {
       eckdaten: alsObjekt(bewerbung.eckdaten),
       passungsplan: alsObjekt(bewerbung.passungsplan),
       lebenslauf: profil.cv.slice(0, 8_000),
+      coach_kontext: await ladeCoachKontext(k, await pfadDerBewerbung(k, bewerbungId)),
       anschreiben_aktuell: text(k.body.anschreiben_aktuell, 8_000),
       aenderungen: aenderungen.slice(0, 8).map((a) => {
         const o = alsObjekt(a)
@@ -262,6 +353,7 @@ async function schreibeBrief(eingabe: {
   passungsplan: Record<string, unknown>
   hinweise: string
   kreativitaet: number
+  coach?: Record<string, unknown> | null
   bisher?: Record<string, unknown>
   vorher?: AnschreibenTeile
 }): Promise<AnschreibenTeile> {
@@ -277,6 +369,7 @@ async function schreibeBrief(eingabe: {
       // Volltext gekürzt – die Analyse trägt die Kernpunkte schon.
       stellenanzeige_kurz: eingabe.jobText.slice(0, 4_000),
       absender_name: eingabe.profil.vollname,
+      coach_kontext: eingabe.coach ?? null,
       bisheriges_anschreiben: eingabe.bisher ?? null,
       erster_entwurf_mit_floskeln: eingabe.vorher ?? null,
     },
@@ -286,6 +379,81 @@ async function schreibeBrief(eingabe: {
   const teile = alsAnschreiben(roh, eingabe.profil.vollname)
   if (!teile) throw new Error('Anschreiben unvollständig')
   return teile
+}
+
+/**
+ * Was der Karrierecoach über die Person weiß, als leiser Hintergrund fürs Anschreiben:
+ * der Merkzettel aus dem Gespräch und, wenn die Bewerbung zu einem Pfad gehört, dessen Ziel.
+ * Fehlt etwas (Tabelle, Spalte, Inhalt), gibt es einfach weniger oder null. Nie ein Fehler.
+ */
+async function ladeCoachKontext(k: Kontext, pfadId: string | null): Promise<Record<string, unknown> | null> {
+  const kontext: Record<string, unknown> = {}
+  try {
+    const { data } = await k.db.from('coach_gespraech').select('merkzettel').eq('user_id', k.user.id).maybeSingle()
+    const merkzettel = text(data?.merkzettel, 2_500)
+    if (merkzettel) kontext.merkzettel = merkzettel
+  } catch {
+    // Ohne Coach-Gespräch bleibt es beim Lebenslauf.
+  }
+  if (pfadId) {
+    try {
+      const { data } = await k.db.from('coach_ideen').select('*').eq('id', pfadId).maybeSingle()
+      const pfad = alsObjekt(data)
+      const ziel = {
+        titel: text(pfad.titel, 200),
+        wohin: text(pfad.stern_satz, 500),
+        warum: text(pfad.weil, 500),
+        hypothese: text(pfad.hypothese, 500),
+      }
+      if (ziel.titel) kontext.pfad = ziel
+    } catch {
+      // Pfad nicht lesbar: dann ohne.
+    }
+  }
+  return Object.keys(kontext).length > 0 ? kontext : null
+}
+
+const UMGANG = ['ueberbruecken', 'ansprechen', 'weglassen']
+
+/**
+ * Schreibt die Entscheidungen der Person in den Passungsplan. Gibt true zurück, wenn etwas mitkam.
+ * Nur Lücken und Anforderungen, die es im Plan gibt, sonst könnte man der KI beliebigen Text unterschieben.
+ */
+function uebernehmeEntscheidungen(plan: Record<string, unknown>, body: Record<string, unknown>): boolean {
+  let geaendert = false
+  if (Array.isArray(body.luecken_plan)) {
+    const bekannt = textListe(plan.luecken, 400, 12)
+    plan.luecken_plan = body.luecken_plan
+      .map((eintrag) => alsObjekt(eintrag))
+      .map((o) => ({
+        luecke: text(o.luecke, 400),
+        umgang: UMGANG.includes(text(o.umgang, 20)) ? text(o.umgang, 20) : 'ueberbruecken',
+        beleg: text(o.beleg, 600),
+      }))
+      .filter((o) => bekannt.includes(o.luecke))
+      .slice(0, 12)
+    geaendert = true
+  }
+  if (Array.isArray(body.eigene_belege)) {
+    const zuordnung = Array.isArray(plan.zuordnung) ? plan.zuordnung.map((z) => text(alsObjekt(z).anforderung, 400)) : []
+    plan.eigene_belege = body.eigene_belege
+      .map((eintrag) => alsObjekt(eintrag))
+      .map((o) => ({ anforderung: text(o.anforderung, 400), beleg: text(o.beleg, 600) }))
+      .filter((o) => o.beleg && zuordnung.includes(o.anforderung))
+      .slice(0, 12)
+    geaendert = true
+  }
+  return geaendert
+}
+
+/** Eigene Abfrage, damit das Schreiben auch klappt, solange die Spalte pfad_id noch fehlt. */
+async function pfadDerBewerbung(k: Kontext, id: string): Promise<string | null> {
+  try {
+    const { data } = await k.db.from('bewerbungen').select('pfad_id').eq('id', id).eq('user_id', k.user.id).maybeSingle()
+    return text((data as { pfad_id?: unknown } | null)?.pfad_id, 60) || null
+  } catch {
+    return null
+  }
 }
 
 async function ladeBewerbung(k: Kontext, id: string) {

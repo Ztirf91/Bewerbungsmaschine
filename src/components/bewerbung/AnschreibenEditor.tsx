@@ -207,7 +207,7 @@ export function AnschreibenEditor(props: Props) {
               {kiArbeitet ? (
                 <span className="flex items-center gap-2 text-sm text-petrol" role="status">
                   <span className="h-4 w-4 animate-spin rounded-full border-2 border-petrol border-t-transparent" />
-                  {anzahlMarkiert === 1 ? 'Absatz wird' : `${anzahlMarkiert} Absätze werden`} überarbeitet …
+                  <span className="text-schimmer">{anzahlMarkiert === 1 ? 'Absatz wird' : `${anzahlMarkiert} Absätze werden`} überarbeitet …</span>
                 </span>
               ) : (
                 <>

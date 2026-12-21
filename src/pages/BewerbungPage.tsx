@@ -1,19 +1,23 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
-import { AnalyseKasten } from '../components/bewerbung/AnalyseKasten'
+import { AbdeckungListe } from '../components/bewerbung/AbdeckungListe'
+import { AbgeschicktKasten } from '../components/bewerbung/AbgeschicktKasten'
 import { AnschreibenEditor } from '../components/bewerbung/AnschreibenEditor'
+import { BriefVorschau } from '../components/bewerbung/BriefVorschau'
 import { DownloadKasten } from '../components/bewerbung/DownloadKasten'
 import { LebenslaufZurStelle } from '../components/bewerbung/LebenslaufZurStelle'
 import { NachverfolgungFormular } from '../components/bewerbung/NachverfolgungFormular'
+import { PruefenSchritt, type SchreibAuftrag } from '../components/bewerbung/PruefenSchritt'
+import { Schlusspruefung } from '../components/bewerbung/Schlusspruefung'
+import { Schritte, type Schritt } from '../components/bewerbung/Schritte'
 import { VerlaufListe } from '../components/bewerbung/VerlaufListe'
-import { PassungsEinschaetzung } from '../components/Passung'
 import { StatusAuswahl } from '../components/StatusAuswahl'
 import { schreibeAbsaetzeUm, schreibeNeu } from '../lib/api'
 import { LEERE_TEILE, setzeZusammen } from '../lib/anschreiben'
 import { LadeFehler, Ladehinweis } from '../components/Ladehinweis'
 import { useMaschinenArbeit } from '../maschine/maschine'
 import { starteMaschinenTon, stoppeMaschinenTon } from '../maschine/maschinenTon'
-import { formatiereDatum, istUeberfaellig } from '../lib/datum'
+import { datumInTagen, formatiereDatum, istUeberfaellig } from '../lib/datum'
 import { ladePfade } from '../coach/daten'
 import { abmelden, aktualisiereBewerbung, ladeBewerbung, ladeVerlauf, loescheBewerbung } from '../lib/supabase'
 import type {
@@ -23,6 +27,7 @@ import type {
   BewerbungAenderung,
   BewerbungStatus,
   Idee,
+  Kanal,
   Kreativitaet,
   VerlaufEintrag,
 } from '../types'
@@ -45,6 +50,8 @@ export function BewerbungPage() {
   const [vorherigeFassung, setVorherigeFassung] = useState<AnschreibenTeile | null>(null)
   /** Zählt hoch, wenn eine Fassung von außen kommt (KI oder Wiederherstellen) – dann baut sich der Editor neu auf. */
   const [editorVersion, setEditorVersion] = useState(0)
+  /** Vom Nutzer gewählter Schritt. null: Die Seite wählt den, der gerade dran ist. */
+  const [schrittWahl, setSchrittWahl] = useState<Schritt | null>(null)
 
   // Große Maschine: Das Video läuft, solange das Anschreiben neu geschrieben wird.
   useMaschinenArbeit('neu-schreiben', neuSchreibtGerade, 'Das ganze Anschreiben wird neu geschrieben …')
@@ -111,8 +118,34 @@ export function BewerbungPage() {
     )
   }
 
-  async function neuSchreiben(kreativitaet: Kreativitaet, wuensche: string) {
+  async function abschicken(kanal: Kanal | null) {
     if (!bewerbung) return
+    const ok = await speichern(
+      {
+        status: 'Beworben',
+        ...(kanal ? { kanal } : {}),
+        // Einen schon geplanten Schritt nicht überschreiben.
+        ...(bewerbung.naechster_schritt || bewerbung.naechster_schritt_am
+          ? {}
+          : { naechster_schritt: 'Nachfassen, falls noch keine Antwort da ist', naechster_schritt_am: datumInTagen(14) }),
+      },
+      'Als abgeschickt markiert. Der Tracker erinnert dich ans Nachfassen.',
+    )
+    if (ok) await verlaufNeuLaden(bewerbung.id)
+  }
+
+  /** Aus dem Schritt „Prüfen“: schreiben mit den Entscheidungen zu Lücken und eigenen Belegen. */
+  async function schreibenMitPlan(auftrag: SchreibAuftrag) {
+    const { kreativitaet, wuensche, ...plan } = auftrag
+    if (await neuSchreiben(kreativitaet, wuensche, plan)) setSchrittWahl('schreiben')
+  }
+
+  async function neuSchreiben(
+    kreativitaet: Kreativitaet,
+    wuensche: string,
+    plan?: Pick<SchreibAuftrag, 'luecken_plan' | 'eigene_belege'>,
+  ): Promise<boolean> {
+    if (!bewerbung) return false
     starteMaschinenTon()
     setNeuSchreibtGerade(true)
     setMeldung(null)
@@ -120,29 +153,35 @@ export function BewerbungPage() {
       // Stand vor dem Aufruf merken (die Seite hat gerade frisch gespeichert, falls es Änderungen gab).
       const { bewerbung: aktuell } = await ladeBewerbung(bewerbung.id)
       const vorher = aktuell?.anschreiben_json ?? bewerbung.anschreiben_json
-      const ergebnis = await schreibeNeu({ bewerbung_id: bewerbung.id, kreativitaet, wuensche: wuensche || undefined })
+      const ergebnis = await schreibeNeu({ bewerbung_id: bewerbung.id, kreativitaet, wuensche: wuensche || undefined, ...plan })
 
       switch (ergebnis.art) {
         case 'ok': {
           const { bewerbung: neu } = await ladeBewerbung(bewerbung.id)
           if (neu) setBewerbung(neu)
-          setVorherigeFassung(vorher)
+          const gabEsSchon = Boolean(vorher?.haupttext?.trim())
+          setVorherigeFassung(gabEsSchon ? vorher : null)
           setEditorVersion((v) => v + 1)
-          setMeldung({ art: 'erfolg', text: 'Neue Fassung ist da. Gefällt sie dir nicht, kannst du die vorherige wiederherstellen.' })
-          return
+          setMeldung({
+            art: 'erfolg',
+            text: gabEsSchon
+              ? 'Neue Fassung ist da. Gefällt sie dir nicht, kannst du die vorherige wiederherstellen.'
+              : 'Das Anschreiben ist da. Lies es gegen und schärf einzelne Absätze nach.',
+          })
+          return true
         }
         case 'nicht_angemeldet':
           await abmelden()
           navigate('/login', { replace: true })
-          return
+          return false
         case 'eingabe':
           setMeldung({ art: 'fehler', text: ergebnis.meldung })
-          return
+          return false
         case 'fehler':
           setMeldung({ art: 'fehler', text: `${ergebnis.titel} Vermutliche Ursache: ${ergebnis.ursache} Was du tun kannst: ${ergebnis.tipp}` })
-          return
-        case 'duplikat':
-          return // kommt beim Neu-Schreiben nicht vor
+          return false
+        default:
+          return false // „duplikat“ kommt beim Neu-Schreiben nicht vor
       }
     } finally {
       setNeuSchreibtGerade(false)
@@ -227,6 +266,12 @@ export function BewerbungPage() {
   }
 
   const fristUeberfaellig = istUeberfaellig(bewerbung.bewerbungsfrist)
+  const hatAnschreiben = Boolean(bewerbung.anschreiben_json?.haupttext?.trim())
+  const abgeschickt = bewerbung.status !== 'Entwurf'
+  // Ohne eigene Wahl zeigt die Seite den Schritt, der gerade dran ist.
+  const schritt: Schritt =
+    schrittWahl ?? (abgeschickt ? 'abschicken' : hatAnschreiben ? 'schreiben' : bewerbung.passungsplan || bewerbung.job_text ? 'pruefen' : 'abschicken')
+  const erledigt: Schritt[] = [...(hatAnschreiben ? (['pruefen'] as const) : []), ...(abgeschickt ? (['schreiben', 'abschicken'] as const) : [])]
 
   return (
     <div className="space-y-6">
@@ -278,40 +323,95 @@ export function BewerbungPage() {
         </div>
       )}
 
-      <PassungsEinschaetzung plan={bewerbung.passungsplan} />
+      <Schritte aktiv={schritt} erledigt={erledigt} onWahl={setSchrittWahl} />
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
-          {/* key: Kommt eine neue Fassung von der KI, wird der Editor frisch aufgebaut (sonst behält er seine Eingaben). */}
-          <AnschreibenEditor
-            key={editorVersion}
-            gespeichert={bewerbung.anschreiben_json ?? LEERE_TEILE}
-            onSpeichern={anschreibenSpeichern}
-            onAbsaetzeUmschreiben={absaetzeUmschreiben}
-            startKreativitaet={startKreativitaet(bewerbung.kreativitaet)}
-            neuSchreibtGerade={neuSchreibtGerade}
-            onNeuSchreiben={neuSchreiben}
-            onVorherigeWiederherstellen={vorherigeFassung ? vorherigeWiederherstellen : undefined}
-          />
-          <AnzeigeText text={bewerbung.job_text} url={bewerbung.job_url} />
-          <LebenslaufZurStelle
+      {schritt === 'pruefen' && (
+        <>
+          <PruefenSchritt
             key={bewerbung.id}
             bewerbung={bewerbung}
-            onFassung={(dokument) => setBewerbung({ ...bewerbung, lebenslauf_json: dokument })}
-            onHinweis={(text) => setMeldung({ art: 'fehler', text })}
+            hatAnschreiben={hatAnschreiben}
+            startKreativitaet={startKreativitaet(bewerbung.kreativitaet)}
+            schreibt={neuSchreibtGerade}
+            onSchreiben={(auftrag) => void schreibenMitPlan(auftrag)}
+            onWeiter={() => setSchrittWahl('schreiben')}
           />
-        </div>
+          <AnzeigeText text={bewerbung.job_text} url={bewerbung.job_url} />
+        </>
+      )}
 
-        <div className="space-y-6">
-          <DownloadKasten bewerbung={bewerbung} />
-          <AnalyseKasten plan={bewerbung.passungsplan} />
-          <NachverfolgungFormular bewerbung={bewerbung} pfade={pfade} onSpeichern={(a) => speichern(a, 'Gespeichert.')} />
-          <VerlaufListe verlauf={verlauf} />
-          <button type="button" onClick={loeschen} className="text-sm text-red-700 underline hover:text-red-900">
-            Bewerbung löschen
-          </button>
+      {schritt === 'schreiben' &&
+        (hatAnschreiben ? (
+          <div className="grid gap-6 lg:grid-cols-5">
+            <div className="space-y-6 lg:col-span-3">
+              {/* key: Kommt eine neue Fassung von der KI, wird der Editor frisch aufgebaut (sonst behält er seine Eingaben). */}
+              <AnschreibenEditor
+                key={editorVersion}
+                gespeichert={bewerbung.anschreiben_json ?? LEERE_TEILE}
+                onSpeichern={anschreibenSpeichern}
+                onAbsaetzeUmschreiben={absaetzeUmschreiben}
+                startKreativitaet={startKreativitaet(bewerbung.kreativitaet)}
+                neuSchreibtGerade={neuSchreibtGerade}
+                onNeuSchreiben={(kreativitaet, wuensche) => void neuSchreiben(kreativitaet, wuensche)}
+                onVorherigeWiederherstellen={vorherigeFassung ? vorherigeWiederherstellen : undefined}
+              />
+              <AnzeigeText text={bewerbung.job_text} url={bewerbung.job_url} />
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setSchrittWahl('abschicken')}
+                  className="rounded-md bg-petrol px-5 py-2 font-medium text-white hover:bg-petrol-dunkel"
+                >
+                  Weiter zum Abschicken
+                </button>
+              </div>
+            </div>
+            <div className="space-y-6 lg:col-span-2">
+              <AbdeckungListe plan={bewerbung.passungsplan} teile={bewerbung.anschreiben_json} onZumPruefen={() => setSchrittWahl('pruefen')} />
+              <BriefVorschau bewerbung={bewerbung} />
+            </div>
+          </div>
+        ) : (
+          <section className="rounded-xl border border-dashed border-gray-300 bg-white p-6 text-sm text-gray-700">
+            <h2 className="text-lg font-semibold text-gray-900">Noch kein Anschreiben</h2>
+            <p className="mt-1">Das Anschreiben entsteht im Schritt „Prüfen“, sobald du dort entschieden hast, wie der Brief mit Lücken umgeht.</p>
+            <button
+              type="button"
+              onClick={() => setSchrittWahl('pruefen')}
+              className="mt-3 rounded-md bg-petrol px-4 py-2 font-medium text-white hover:bg-petrol-dunkel"
+            >
+              Zum Prüfen
+            </button>
+          </section>
+        ))}
+
+      {schritt === 'abschicken' && (
+        <div className="grid gap-6 lg:grid-cols-5">
+          <div className="space-y-6 lg:col-span-3">
+            <AbgeschicktKasten key={bewerbung.status} bewerbung={bewerbung} onAbschicken={abschicken} />
+            {hatAnschreiben && <Schlusspruefung bewerbung={bewerbung} />}
+            {hatAnschreiben && <DownloadKasten bewerbung={bewerbung} />}
+            {bewerbung.job_text && (
+              <LebenslaufZurStelle
+                key={bewerbung.id}
+                bewerbung={bewerbung}
+                onFassung={(dokument) => setBewerbung({ ...bewerbung, lebenslauf_json: dokument })}
+                onHinweis={(text) => setMeldung({ art: 'fehler', text })}
+              />
+            )}
+          </div>
+          <div className="space-y-6 lg:col-span-2">
+            <NachverfolgungFormular bewerbung={bewerbung} pfade={pfade} onSpeichern={(a) => speichern(a, 'Gespeichert.')} />
+            <VerlaufListe verlauf={verlauf} />
+          </div>
         </div>
-      </div>
+      )}
+
+      <p className="border-t border-gray-200 pt-4">
+        <button type="button" onClick={loeschen} className="text-sm text-red-700 underline hover:text-red-900">
+          Bewerbung löschen
+        </button>
+      </p>
     </div>
   )
 }

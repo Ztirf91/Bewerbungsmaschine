@@ -15,8 +15,8 @@ const navigation = [
 
 function linkKlassen({ isActive }: { isActive: boolean }) {
   return [
-    'rounded-md px-3 py-2 text-sm font-medium',
-    isActive ? 'bg-petrol text-white' : 'text-tinte/80 hover:bg-petrol/10',
+    'rounded-full px-3.5 py-1.5 text-sm font-medium',
+    isActive ? 'bg-petrol text-white' : 'text-tinte/80 hover:bg-petrol/10 hover:text-petrol-dunkel',
   ].join(' ')
 }
 
@@ -28,15 +28,17 @@ function linkKlassen({ isActive }: { isActive: boolean }) {
  * sonst würde er dort ein Drittel des Bildschirms dauerhaft verdecken.
  */
 export function Layout() {
-  const lebenslaufSeite = useLocation().pathname.startsWith('/lebenslauf')
+  const pfad = useLocation().pathname
+  // Lebenslauf und einzelne Bewerbung arbeiten zweispaltig und brauchen mehr Breite.
+  const lebenslaufSeite = pfad.startsWith('/lebenslauf') || pfad.startsWith('/bewerbung/')
   return (
     <MaschinenProvider>
       <div className="min-h-screen bg-papier text-tinte">
-        <header className="z-30 border-b border-petrol/15 bg-papier/90 backdrop-blur md:sticky md:top-0">
+        <header className="z-30 border-b border-petrol/15 bg-papier/85 shadow-sm backdrop-blur-md md:sticky md:top-0">
           {/* Gleiche Spalten links und rechts: die Reiter stehen in der Seitenmitte, Abmelden bleibt rechts. */}
           <div className="mx-auto grid max-w-[1800px] grid-cols-1 items-center gap-2 px-4 py-3 md:grid-cols-[7rem_minmax(0,1fr)_7rem] lg:px-6">
             <span className="hidden md:block" aria-hidden="true" />
-            <nav className="flex flex-wrap justify-center gap-1">
+            <nav aria-label="Bereiche der App" className="flex flex-wrap justify-center gap-1">
               {navigation.map((eintrag) => (
                 <NavLink key={eintrag.to} to={eintrag.to} end={eintrag.end} className={linkKlassen}>
                   {eintrag.label}
@@ -46,7 +48,7 @@ export function Layout() {
             <button
               type="button"
               onClick={abmelden}
-              className="justify-self-end rounded-md px-3 py-2 text-sm text-tinte/70 hover:bg-petrol/10"
+              className="justify-self-end rounded-full px-3.5 py-1.5 text-sm text-tinte/70 hover:bg-petrol/10 hover:text-petrol-dunkel"
             >
               Abmelden
             </button>
@@ -66,8 +68,11 @@ export function Layout() {
 
         {/* Darunter die Felder */}
         <main className={`mx-auto px-4 pt-2 pb-10 lg:px-6 ${lebenslaufSeite ? 'max-w-6xl' : 'max-w-5xl'}`}>
-          <div className="rounded-2xl border border-petrol/10 bg-white/80 p-4 text-gray-900 shadow-lg shadow-petrol/5 sm:p-6">
-            <Outlet />
+          <div className="rounded-2xl border border-petrol/10 bg-white/80 p-4 text-gray-900 shadow-lg sm:p-6">
+            {/* key: Bei jedem Seitenwechsel läuft der kurze Einstieg neu (Klasse seite-ein in index.css). */}
+            <div key={pfad} className="seite-ein">
+              <Outlet />
+            </div>
           </div>
         </main>
       </div>

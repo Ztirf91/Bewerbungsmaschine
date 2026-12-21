@@ -74,7 +74,14 @@ export function LoginPage() {
       const { error } = await anmeldenMitPasswort(adresse, passwort)
       if (!error) return
       setZustand('fehler')
-      setMeldung('E-Mail oder Passwort stimmt nicht. Nach der Freigabe reicht dieses Passwort, ohne neuen Link.')
+      // Supabase unterscheidet: Adresse noch nicht bestätigt, zu viele Versuche, falsche Angaben.
+      if (error.code === 'email_not_confirmed' || /not confirmed/i.test(error.message)) {
+        setMeldung('Diese Adresse ist noch nicht bestätigt. Öffne den Link in der Mail, die nach dem Anlegen des Kontos kam. Danach klappt die Anmeldung.')
+      } else if (error.status === 429) {
+        setMeldung('Zu viele Versuche. Bitte warte ein paar Minuten und versuch es dann noch einmal.')
+      } else {
+        setMeldung('E-Mail oder Passwort stimmt nicht. Passwort vergessen? Unten kannst du ein neues festlegen.')
+      }
       return
     }
 
@@ -87,6 +94,13 @@ export function LoginPage() {
             ? 'Gerade wurden zu viele Mails verschickt. Bitte in etwa einer Stunde noch einmal versuchen.'
             : 'Das Konto konnte nicht angelegt werden. Vielleicht gibt es die Adresse schon – dann einfach anmelden.',
         )
+        return
+      }
+      // Gibt es die Adresse schon, meldet Supabase keinen Fehler, schickt aber auch keine Mail.
+      // Erkennbar daran, dass das zurückgegebene Konto keine Anmeldewege hat.
+      if (data.user && (data.user.identities ?? []).length === 0) {
+        setZustand('fehler')
+        setMeldung('Zu dieser Adresse gibt es schon ein Konto. Melde dich damit an, oder leg unten ein neues Passwort fest.')
         return
       }
       // Ohne Sitzung muss die Adresse erst per Mail bestätigt werden.

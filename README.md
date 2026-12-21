@@ -6,12 +6,12 @@ Web-App für die ganze Jobsuche: Berufsorientierung nach Tim Urbans „How to Pi
 
 | Bereich | Route | Inhalt |
 |---|---|---|
-| Tracker | `/` | Alle Bewerbungen mit Status, Frist, nächstem Schritt, Passung und Pfad (Filter je Pfad) |
+| Bewerbung | `/bewerbung/:id` | Drei Schritte: Prüfen (Passung, Belege, Umgang mit Lücken), Schreiben (Editor, Abdeckung der Anforderungen, Briefvorschau), Abschicken (Schlussprüfung, Downloads, „Abgeschickt“ mit Nachfass-Erinnerung) |
+| Tracker | `/` | Kennzahlen, „Jetzt dran“ (Termine, Fristen, überfällige Schritte, Nachfassen), Liste oder Tafel zum Ziehen, Suche, Filter nach Status und Pfad, nächster Schritt direkt bearbeiten, löschen einzeln oder mehrere |
 | Neue Bewerbung | `/neu` | Anzeige als Text, Link oder PDF → Analyse, Anschreiben, Duplikat-Warnung, Zuordnung zum Pfad |
-| Bewerbung | `/bewerbung/:id` | Editor, einzelne Absätze neu schreiben lassen, Lebenslauf zur Stelle, Download als Word/PDF |
 | Lebenslauf | `/lebenslauf` | Fünf Formate zur Auswahl und Vorschau, Profilfoto, Lebenslauf-Text (PDF wird im Browser ausgelesen), Ergänzungen, gesetzter Lebenslauf, Unterschrift |
 | Karrierecoach | `/coach` | Offenes Gespräch mit dem Coach (mit Merkzettel als Gedächtnis), Bild von dir, freiwillige Rangfolge der Wünsche, Richtungen als Strecken, Weltkarte je Ziel, bis zu drei Pfade mit Hypothese, Test, Abbruchkriterium und Pfad-Prüfung |
-| Stellensuche | `/stellensuche` | Sucht je Pfad in der Jobsuche der Bundesagentur für Arbeit, ordnet Treffer ein, übergibt die Anzeige an „Neue Bewerbung“ |
+| Stellensuche | `/stellensuche` | Sucht je Pfad von selbst und gleichzeitig in der Jobsuche der Bundesagentur für Arbeit, bei Arbeitnow und (wenn eingerichtet) bei Adzuna und Jooble. Die KI wählt die drei besten Treffer aus und blendet Unpassendes aus. Mit Vorschau, Merkliste und Filtern. Fertige Suchlinks zu StepStone, Indeed, LinkedIn, XING und Google Jobs. Übergibt die Anzeige an „Neue Bewerbung“ |
 | Gespräch | `/gespraech` | Vorbereitungsplan, Probegespräch mit Rückmeldung, Beispielgeschichten, Nachbereitung |
 | Nutzung | `/nutzung` | Tokens und geschätzte Kosten der eigenen KI-Aufrufe. Admins sehen alle Nutzer. |
 
@@ -86,7 +86,8 @@ Die Mail geht an die Adressen in der Tabelle `app_admins` (siehe Kommentare in `
 
 ## Bekannte Lücken
 
-- Die Stellensuche kennt nur die Jobsuche der Bundesagentur für Arbeit. Stellen, die nur auf Firmenseiten oder anderen Portalen stehen, fehlen.
+- StepStone, Indeed, LinkedIn und XING bieten keine offene Suche an und sperren automatische Abrufe. Die App durchsucht sie deshalb nicht selbst, sondern öffnet deren Suche mit Begriff und Ort.
+- Gemerkte und ausgeblendete Treffer liegen nur im Browser, nicht in der Datenbank.
 - Die Einordnung der Treffer stützt sich auf Titel, Arbeitgeber und Ort, nicht auf den Anzeigentext.
 - Antworten im Probegespräch werden getippt, nicht gesprochen.
 - Kein Nutzungslimit für KI-Aufrufe je Person

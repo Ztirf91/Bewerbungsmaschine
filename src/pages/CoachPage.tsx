@@ -92,7 +92,7 @@ import type {
   Rueckmeldung,
   WeltKarte,
 } from '../types'
-import { PRUEF_ABSTAND_TAGE, RAHMEN } from '../types'
+import { PFAD_GRENZE, PRUEF_ABSTAND_TAGE, RAHMEN } from '../types'
 
 type Meldung = { art: 'erfolg' | 'fehler' | 'hinweis'; text: string } | null
 
@@ -655,7 +655,7 @@ export function CoachPage() {
     setIdeen((liste) => liste.map((alt) => (alt.id === id ? idee : alt)))
     const textNachStatus =
       aenderung.status === 'erforschen'
-        ? 'Liegt jetzt im Zielpool. Unter „Deine Pfade“ kannst du dich darauf festlegen.'
+        ? 'Gemerkt, liegt jetzt im Zielpool. Mit „Als Pfad festlegen“ wird daraus ein Ziel für Stellensuche und Tracker.'
         : aenderung.status === 'zurueckgestellt'
           ? 'Zurückgestellt.'
           : 'Gespeichert.'
@@ -696,6 +696,20 @@ export function CoachPage() {
     // Der erste Pfad ist automatisch der Hauptpfad. Scheitert das, bleibt er trotzdem Pfad.
     if (ok && erster && userId) await pfadAendern(idee.id, () => setzeHauptpfad(userId, idee.id), '')
     if (ok) geheZu('pfade')
+  }
+
+  /** Aus der Zielkarte heraus: erst die Angaben der Karte sichern, dann in einem Zug als Pfad festlegen. */
+  async function direktFestlegen(idee: Idee, aenderung: IdeeAenderung) {
+    setSpeichertId(idee.id)
+    setMeldung(null)
+    const { idee: gesichert, error } = await aktualisiereIdee(idee.id, aenderung)
+    setSpeichertId(null)
+    if (error || !gesichert) {
+      setMeldung({ art: 'fehler', text: speicherHinweis(error, SPEICHERN_FEHLER) })
+      return
+    }
+    setIdeen((liste) => liste.map((alt) => (alt.id === gesichert.id ? gesichert : alt)))
+    await pfadFestlegen(gesichert)
   }
 
   function pfadLoesen(idee: Idee) {
@@ -1092,6 +1106,9 @@ export function CoachPage() {
           <StrategieAbschnitt
             ideen={ideen}
             onSpeichern={(id, aenderung) => void ideeSpeichern(id, aenderung)}
+            onFestlegen={
+              gruppiereIdeen(ideen).pfade.length < PFAD_GRENZE ? (idee, aenderung) => void direktFestlegen(idee, aenderung) : undefined
+            }
             onVorschlagen={() => void vorschlagen()}
             speichertId={speichertId}
             schlaegtVor={schlaegtVor}

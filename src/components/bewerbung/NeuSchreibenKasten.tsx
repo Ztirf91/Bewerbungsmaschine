@@ -61,7 +61,7 @@ export function NeuSchreibenKasten({ startKreativitaet, laeuft, onStart }: Props
       {laeuft ? (
         <div className="flex items-center gap-3 text-sm text-petrol" role="status">
           <span className="h-4 w-4 animate-spin rounded-full border-2 border-petrol border-t-transparent" />
-          Die Maschine schreibt das Anschreiben neu … ({sekunden} s, meist 20–60 s)
+          <span className="text-schimmer">Die Maschine schreibt das Anschreiben neu …</span> ({sekunden} s, meist 20–60 s)
         </div>
       ) : (
         <div className="flex flex-wrap gap-3">

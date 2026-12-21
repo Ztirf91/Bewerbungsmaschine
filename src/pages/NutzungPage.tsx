@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { LadeFehler, Ladehinweis } from '../components/Ladehinweis'
 import { formatiereDatumZeit } from '../lib/datum'
-import { ladeKiNutzung } from '../lib/supabase'
+import { ladeKiNutzung, ladeKiNutzungSummen, type KiNutzungSumme } from '../lib/supabase'
 import type { KiNutzung } from '../types'
 
 const PFAD_NAME: Record<string, string> = {
@@ -99,13 +99,19 @@ function SummenKarten({ summe, titel }: { summe: Summe; titel: string }) {
 export function NutzungPage() {
   const { istAdmin } = useAuth()
   const [eintraege, setEintraege] = useState<KiNutzung[]>([])
+  /** Summen aus der Datenbank. null, solange die Funktion dafür fehlt: Dann wird aus den Zeilen gerechnet. */
+  const [summen, setSummen] = useState<KiNutzungSumme[] | null>(null)
   const [laedt, setLaedt] = useState(true)
   const [ladeFehler, setLadeFehler] = useState<string | null>(null)
 
   useEffect(() => {
     let abgebrochen = false
-    ladeKiNutzung().then(({ eintraege: geladen, error }) => {
+    ladeKiNutzungSummen().then(async (gerechnet) => {
+      // Mit den Summen aus der Datenbank reichen die letzten 50 Zeilen für die Liste.
+      // Ohne sie (Funktion fehlt noch) laden wir viele Zeilen und rechnen hier.
+      const { eintraege: geladen, error } = await ladeKiNutzung(gerechnet.error ? 5000 : 50)
       if (abgebrochen) return
+      if (!gerechnet.error) setSummen(gerechnet.summen)
       if (error) {
         setLadeFehler(
           tabelleFehlt(error)
@@ -122,13 +128,20 @@ export function NutzungPage() {
     }
   }, [])
 
-  const eigene = useMemo(() => {
-    const summe = leer()
-    for (const zeile of eintraege) addiere(summe, zeile)
-    return summe
-  }, [eintraege])
 
   const jeNutzer = useMemo(() => {
+    if (summen) {
+      return summen
+        .map((zeile) => ({
+          userId: zeile.user_id,
+          email: zeile.email || 'ohne E-Mail',
+          aufrufe: zeile.aufrufe,
+          tokensEin: zeile.tokens_ein,
+          tokensAus: zeile.tokens_aus,
+          kosten: zeile.kosten_usd,
+        }))
+        .sort((a, b) => b.kosten - a.kosten)
+    }
     const map = new Map<string, NutzerSumme>()
     for (const zeile of eintraege) {
       const vorhanden = map.get(zeile.user_id)
@@ -142,7 +155,7 @@ export function NutzungPage() {
       }
     }
     return [...map.values()].sort((a, b) => b.kosten - a.kosten)
-  }, [eintraege])
+  }, [eintraege, summen])
 
   const gesamt = useMemo(() => {
     const summe = leer()
@@ -202,7 +215,7 @@ export function NutzungPage() {
           </div>
         </>
       ) : (
-        <SummenKarten summe={eigene} titel="Deine Nutzung" />
+        <SummenKarten summe={gesamt} titel="Deine Nutzung" />
       )}
 
       <div>

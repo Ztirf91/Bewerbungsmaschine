@@ -1,6 +1,16 @@
 # Lokale/Deploy-Einstellungen für Edge Functions.
 # verify_jwt = true: Gateway prüft das Bearer-Token schon vor dem Code.
 
+# Auth-Mails sollen auf die gehostete App zeigen. Localhost bleibt erlaubt, damit die lokale Entwicklung weitergeht.
+[auth]
+site_url = "https://bewerbungsmaschine.vercel.app"
+additional_redirect_urls = [
+  "https://bewerbungsmaschine.vercel.app",
+  "https://bewerbungsmaschine.vercel.app/**",
+  "http://localhost:5173",
+  "http://localhost:5173/**",
+]
+
 [functions.bewerbung]
 verify_jwt = true
 

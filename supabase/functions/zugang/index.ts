@@ -5,7 +5,7 @@
 // Diese Function läuft ohne die Freigabe-Prüfung aus _shared/http.ts: Wer anfragt, ist ja noch nicht freigegeben.
 // Die KI wird hier nie aufgerufen.
 //
-// Secrets: RESEND_API_KEY, FREIGABE_SECRET, APP_URL. Optional: FREIGABE_ABSENDER.
+// Secrets: RESEND_API_KEY, FREIGABE_SECRET. Optional: FREIGABE_ABSENDER und APP_URL (Vorgabe: die Adresse auf Vercel).
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { antwort, cors, fehler, text } from '../_shared/http.ts'
@@ -46,8 +46,15 @@ function html(wert: string): string {
   return wert.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 }
 
+/**
+ * Adresse der App für die Links in der Mail. Ohne Secret APP_URL gilt die feste Adresse auf Vercel.
+ * Bewusst nicht aus der Anfrage abgeleitet: Sonst könnte jemand die Links auf eine fremde Seite lenken
+ * und dort die Unterschrift für die eigene Freigabe abgreifen.
+ */
+const APP_ADRESSE = 'https://bewerbungsmaschine.vercel.app'
+
 async function link(userId: string, aktion: Aktion): Promise<string> {
-  const basis = (Deno.env.get('APP_URL') ?? 'http://localhost:5173').replace(/\/$/, '')
+  const basis = (Deno.env.get('APP_URL') || APP_ADRESSE).replace(/\/$/, '')
   const parameter = new URLSearchParams({ u: userId, a: aktion, s: await unterschrift(userId, aktion) })
   return `${basis}/freigabe?${parameter}`
 }
