@@ -54,6 +54,8 @@ supabase functions deploy zugang
 
 `bewerbung` und `coach` müssen nach dem Update vom 18.12.2026 neu deployed werden (Pfad-Zuordnung, Pfad-Prüfung, Rangfolge). Nach dem Modellwechsel auf gpt-6-luna / gpt-6.1-terra alle fünf KI-Functions neu deployen. Nach dem Einbau der Nutzungszählung ebenfalls alle fünf neu deployen: Jeder erfolgreiche KI-Aufruf schreibt Tokens und geschätzte Kosten nach `ki_nutzung`.
 
+`bewerbung` muss nach dem 21.12.2026 neu deployed werden: Fehlt bei einer Bewerbung der Anzeigentext, holt `bewerbung/eintragen` ihn beim Anlegen vom Link, und die neue Route `bewerbung/anzeige-holen` holt ihn für bestehende Bewerbungen nach (beides ohne KI, ohne Tageslimit). Lässt sich die Seite nicht lesen, bleibt das Feld leer.
+
 `gespraech` muss nach dem 21.12.2026 neu deployed werden: Die Route `gespraech/abschrift` wandelt eine eingesprochene Antwort im Probegespräch in Text um (`gpt-transcribe`, abgerechnet nach Minuten, gezählt in `ki_nutzung` und im Tageslimit). Die Aufnahme wird nicht gespeichert und nicht geloggt.
 
 ## 3. App umstellen

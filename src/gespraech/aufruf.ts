@@ -70,6 +70,23 @@ export function holeRueckmeldung(anfrage: {
   )
 }
 
+/** Holt die fehlende Anzeige einer Bewerbung vom gespeicherten Link und legt sie an der Bewerbung ab. Ohne KI. */
+export function holeAnzeigeVomLink(bewerbungId: string): Promise<CoachErgebnis<string>> {
+  return rufe(
+    {
+      pfad: 'bewerbung/anzeige-holen',
+      vertrag: 'supabase/functions/bewerbung/index.ts',
+      bleibt: 'Du kannst den Text von Hand einfügen.',
+      formFehlt: 'Der Dienst hat geantwortet, aber ohne Anzeigentext.',
+      pruefe: (wert) => {
+        const roh = typeof wert === 'object' && wert !== null ? (wert as Record<string, unknown>).job_text : null
+        return typeof roh === 'string' && roh.trim() ? roh.trim() : null
+      },
+    },
+    { bewerbung_id: bewerbungId },
+  )
+}
+
 export interface Abschrift {
   text: string
   sekunden: number

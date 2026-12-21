@@ -29,6 +29,7 @@ bediene({
   erstellen: erstelle,
   'neu-schreiben': neuSchreiben,
   eintragen: trageEin,
+  'anzeige-holen': holeAnzeige,
 })
 
 const STATUS_ERLAUBT = ['Entwurf', 'Beworben', 'Interview', 'Absage', 'Zusage', 'Zurückgezogen']
@@ -53,6 +54,8 @@ async function trageEin(k: Kontext): Promise<Response> {
   const jobUrl = text(k.body.job_url, 2_000)
   const termin = text(k.body.interview_termin, 40)
   const pfadId = await eigenerPfad(k, text(k.body.pfad_id, 60))
+  // Ohne eingefügten Text: die Anzeige vom Link holen, solange sie noch online ist. Klappt das nicht, bleibt das Feld leer.
+  const jobText = text(k.body.job_text, 30_000) || (await versucheAnzeigenText(jobUrl))
 
   const { data, error } = await k.admin
     .from('bewerbungen')
@@ -62,7 +65,7 @@ async function trageEin(k: Kontext): Promise<Response> {
       stelle,
       ort: text(k.body.ort, 200) || null,
       job_url: /^https?:\/\//i.test(jobUrl) ? jobUrl : null,
-      job_text: text(k.body.job_text, 30_000) || null,
+      job_text: jobText || null,
       bewerbungsfrist: datumOderNull(k.body.bewerbungsfrist),
       status,
       // Ohne Datum setzt der Trigger beim Status „Beworben“ das heutige.
@@ -77,6 +80,30 @@ async function trageEin(k: Kontext): Promise<Response> {
 
   if (error || !data) throw new Error(`Speichern: ${error?.message ?? 'keine id'}`)
   return antwort(200, { status: 'ok', bewerbung_id: data.id })
+}
+
+/**
+ * Holt die Anzeige einer bestehenden Bewerbung nachträglich vom gespeicherten Link. Kein KI-Aufruf.
+ * Gelesen und geschrieben wird mit dem Token der Person, fremde Bewerbungen sind wegen RLS nicht erreichbar.
+ */
+async function holeAnzeige(k: Kontext): Promise<Response> {
+  const id = text(k.body.bewerbung_id, 60)
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return fehler(404, 'nicht_gefunden', 'Diese Bewerbung gibt es nicht (mehr).')
+  const { data, error } = await k.db.from('bewerbungen').select('job_url, job_text').eq('id', id).maybeSingle()
+  if (error) throw new Error(`Bewerbung: ${error.message}`)
+  if (!data) return fehler(404, 'nicht_gefunden', 'Diese Bewerbung gibt es nicht (mehr).')
+
+  const vorhanden = text(data.job_text, 30_000)
+  if (vorhanden) return antwort(200, { status: 'ok', job_text: vorhanden })
+
+  const jobText = await versucheAnzeigenText(text(data.job_url, 2_000))
+  if (!jobText) {
+    return fehler(400, 'url_nicht_lesbar', 'Die Anzeige ließ sich vom Link nicht lesen. Bitte den Text von Hand einfügen.')
+  }
+  // Nur füllen, wenn das Feld noch leer ist: Ein inzwischen eingefügter Text wird nicht überschrieben.
+  const { error: schreibFehler } = await k.db.from('bewerbungen').update({ job_text: jobText }).eq('id', id).or('job_text.is.null,job_text.eq.')
+  if (schreibFehler) throw new Error(`Speichern: ${schreibFehler.message}`)
+  return antwort(200, { status: 'ok', job_text: jobText })
 }
 
 async function erstelle(k: Kontext): Promise<Response> {
@@ -496,13 +523,41 @@ async function findeDuplikat(k: Kontext, firma: string, stelle: string) {
   }
 }
 
-async function holeAnzeigenText(url: string): Promise<string> {
+/** Rechner im eigenen Netz haben als Ziel nichts verloren. Erlaubt sind nur öffentliche Webadressen. */
+function oeffentlicheAdresse(url: string): boolean {
+  try {
+    const ziel = new URL(url)
+    if (ziel.protocol !== 'http:' && ziel.protocol !== 'https:') return false
+    const host = ziel.hostname.toLowerCase()
+    if (host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) return false
+    // IP-Adressen statt Namen: keine Stellenanzeige, aber ein üblicher Weg in interne Netze.
+    return !/^[\d.]+$/.test(host) && !host.includes(':')
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Wie holeAnzeigenText, aber ohne Fehlermeldung: Liefert '' zurück, wenn die Seite blockiert, fehlt
+ * oder zu wenig Text hergibt, um eine Anzeige zu sein.
+ */
+async function versucheAnzeigenText(url: string): Promise<string> {
+  if (!oeffentlicheAdresse(url)) return ''
+  try {
+    const roh = await holeAnzeigenText(url, 10_000)
+    return roh.length >= 400 ? roh : ''
+  } catch {
+    return ''
+  }
+}
+
+async function holeAnzeigenText(url: string, zeitlimitMs = 20_000): Promise<string> {
   let res: Response
   try {
     res = await fetch(url, {
       headers: { 'User-Agent': 'Bewerbungsmaschine/1.0 (Stellenanzeige lesen)' },
       redirect: 'follow',
-      signal: AbortSignal.timeout(20_000),
+      signal: AbortSignal.timeout(zeitlimitMs),
     })
   } catch {
     throw new Abbruch(

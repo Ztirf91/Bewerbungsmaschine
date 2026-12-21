@@ -71,7 +71,7 @@ async function pruefeFreigabe(
 }
 
 /** Diese Routen rufen keine KI auf. Für sie gilt das Tageslimit nicht. */
-const OHNE_KI = new Set(['bewerbung/eintragen', 'stellen/suche', 'stellen/details'])
+const OHNE_KI = new Set(['bewerbung/eintragen', 'bewerbung/anzeige-holen', 'stellen/suche', 'stellen/details'])
 
 /**
  * Tageslimit je Person: Wer in den letzten 24 Stunden KI für mehr als den Grenzwert verbraucht hat, muss warten.
