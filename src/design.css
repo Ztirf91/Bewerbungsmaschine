@@ -126,9 +126,9 @@
   padding-block: clamp(1.25rem, 2vw, 1.75rem) clamp(3.5rem, 7vw, 6.5rem);
 }
 .botschaft {position: relative}
-.buehne {width: min(100%, 46rem, 41vh * 1.5); margin-bottom: 1rem; position: relative}
+.buehne {width: min(100%, 48rem, 45vh * 1.5); margin-bottom: 1rem; position: relative}
 .botschaft .rubrik {display: none}
-.botschaft h1 {margin-top: 0; font-size: clamp(2rem, 4.6vw, 4.25rem)}
+.botschaft h1 {margin-top: 0; font-size: clamp(2rem, 5vw, 4.75rem)}
 .botschaft .vorspann {margin-inline: auto; max-width: 54ch}
 .botschaft .aktionen {justify-content: center}
 .buehne::before, .buehne::after {
@@ -137,8 +137,10 @@
   pointer-events: none;
 }
 .buehne::before {
-  inset: -42% -20%;
-  background: radial-gradient(ellipse, #364355 0%, #23304280 40%, transparent 70%);
+  inset: -34% -38%;
+  background:
+    radial-gradient(ellipse 34% 30% at 50% 44%, #f48a4026 0%, transparent 100%),
+    radial-gradient(ellipse, #3b4a5f 0%, #23304280 42%, transparent 70%);
 }
 .buehne::after {
   inset: 86% 4% 1%;
@@ -186,6 +188,53 @@
 .hauptaktion:not(:disabled):active {background: var(--accent-active)}
 .hauptaktion:disabled {opacity: .7}
 .freigabe-info {font-size: .875rem; color: var(--foreground-subtle); margin-top: 1rem}
+.versprechen {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: .625rem 2rem;
+  margin-top: 2.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--border);
+  font-size: .9375rem;
+  font-weight: 500;
+  color: var(--foreground-muted);
+}
+.versprechen li {display: flex; align-items: center; gap: .5rem}
+.versprechen svg {color: var(--accent-hover)}
+/* Die drei Teile der Maschine. Jede Karte zeigt ihren Ausschnitt aus demselben Bild wie oben. */
+.werk {padding-block: 0 var(--section-space)}
+.werk ol {display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; margin-top: 3rem}
+.werk li {
+  padding: 1rem 1rem 1.75rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-2xl);
+  transition: border-color var(--hover), translate var(--hover);
+}
+.werk li:hover {border-color: #f48a4080; translate: 0 -3px}
+.teilbild {
+  aspect-ratio: 3 / 2;
+  border-radius: var(--radius-lg);
+  background:
+    url(/media/maschine-frei.webp) no-repeat,
+    radial-gradient(ellipse at 50% 55%, #3b4a5f 0%, #1d2735 70%);
+  background-size: 260%, 100%;
+}
+.teilbild-scanner {background-position: 56% 20%, center}
+.teilbild-filter {background-position: 3% 80%, center}
+.teilbild-regler {background-position: 49% 72%, center}
+.teilname {
+  display: flex;
+  align-items: baseline;
+  gap: .625rem;
+  margin: 1.5rem .5rem 0;
+  font: italic 500 1.125rem var(--font-titel);
+  color: var(--brass);
+}
+.teilname span {font: 600 .8125rem var(--font-sans); letter-spacing: var(--tracking); color: var(--accent)}
+.werk h3 {font: 500 1.625rem/1.2 var(--font-titel); letter-spacing: -.025em; margin: .375rem .5rem 0}
+.werk li > p:last-child {margin: .75rem .5rem 0; line-height: var(--reading); color: var(--foreground-muted)}
 .einblick {background: var(--surface); border-block: 1px solid var(--border)}
 .einblick, .zugang {padding-block: var(--section-space)}
 .einstieg h2 {font-size: var(--section); margin-top: 1.5rem; line-height: 1.1}
@@ -221,7 +270,11 @@ footer.startkopf {border-top: 1px solid var(--border); border-bottom: 0}
   .einstieg .botschaft h1 {margin-top: .75rem; font-size: clamp(2rem, 10.4vw, 3.75rem)}
   .vorspann {margin-top: 1rem}
   .botschaft .aktionen {margin-top: 1.5rem}
-  .rundgang, .zugang {grid-template-columns: 1fr}
+  .rundgang, .zugang, .werk ol {grid-template-columns: 1fr}
+  .werk ol {margin-top: 1.75rem; gap: 1rem}
+  .versprechen {flex-direction: column; align-items: flex-start; width: fit-content; margin: 1.75rem auto 0; text-align: left}
+  .versprechen li {align-items: flex-start}
+  .versprechen svg {margin-top: .2em}
   .rundgang {margin-top: 1.75rem}
   .rundgang [role=group] {display: grid; grid-template-columns: repeat(2, 1fr); gap: .5rem}
   .rundgang button {padding: .625rem; gap: .5rem; font-size: .9375rem; border: 1px solid var(--border); border-radius: var(--radius-md)}

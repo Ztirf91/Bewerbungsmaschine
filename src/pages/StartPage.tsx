@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { ArrowDown, ArrowRight, ArrowUp, ChevronRight, Compass, FileText, ListChecks, MessagesSquare, PenLine, Search } from 'lucide-react'
+import { ArrowDown, ArrowRight, ArrowUp, Check, ChevronRight, Compass, FileText, ListChecks, MessagesSquare, PenLine, Search } from 'lucide-react'
 import { Marke } from '../components/Marke'
 import { MaschinenBild } from '../maschine/MaschinenBild'
 
@@ -12,6 +12,15 @@ const schritte = [
   { icon: ListChecks, name: 'Tracker', bild: 'tracker', titel: 'Wann lohnt sich Nachfragen?', text: 'Halte fest, was du abgeschickt hast und welche Antwort kam. Im Tracker siehst du offene Fristen, Gesprächstermine und deinen nächsten Schritt.' },
   { icon: MessagesSquare, name: 'Bewerbungsgespräch', bild: 'gespraech', titel: 'Wie erzählst du davon?', text: 'Plane deine Vorbereitung nach der Zeit, die dir bleibt. Übe im schriftlichen Probegespräch, erhalte Rückmeldung zu deinen Antworten und halte danach fest, was du gelernt hast.' },
 ]
+
+// Die drei beschrifteten Teile der Maschine. `ausschnitt` wählt den Bildausschnitt aus maschine-frei.webp (design.css).
+const teile = [
+  { ausschnitt: 'scanner', name: 'Stärken-Scanner', titel: 'Findet, was für dich spricht', text: 'Die Maschine legt Stellenanzeige und Lebenslauf nebeneinander. Du siehst je Anforderung, welche deiner Erfahrungen sie belegt und wo noch etwas fehlt.' },
+  { ausschnitt: 'filter', name: 'Floskelfilter', titel: 'Sortiert Phrasen aus', text: '„Hiermit bewerbe ich mich“ bleibt im Filter hängen. Dein Anschreiben beginnt mit dem, was du kannst, und nennt Belege statt Behauptungen.' },
+  { ausschnitt: 'regler', name: 'Mehr Ich', titel: 'Du bestimmst den Ton', text: 'Fünf Stufen von nüchtern bis mutig. Du drehst am Regler, bis der Brief nach dir klingt, und überarbeitest jeden Absatz einzeln.' },
+]
+
+const versprechen = ['Nichts wird automatisch verschickt', 'Anschreiben und Lebenslauf als Word und PDF', 'Mehrere Jobbörsen in einer Suche']
 
 function Anfrage() {
   return <Link className="hauptaktion" to="/login?modus=registrieren">Zugang anfragen <ArrowRight size={19} /></Link>
@@ -42,13 +51,31 @@ export function StartPage() {
               <a href="#einblick">So funktioniert’s <ArrowDown size={17} /></a>
             </div>
             <p className="freigabe-info">Der Betreiber schaltet deinen Zugang einmalig frei.</p>
+            <ul className="versprechen">
+              {versprechen.map(punkt => <li key={punkt}><Check size={17} />{punkt}</li>)}
+            </ul>
           </div>
+        </section>
+
+        <section className="rahmen werk" aria-labelledby="werk-titel">
+          <p className="rubrik">Was in der Maschine steckt</p>
+          <h2 id="werk-titel">Drei Teile.<br /><em>Ein Brief, der nach dir klingt.</em></h2>
+          <ol>
+            {teile.map((teil, index) => (
+              <li key={teil.name}>
+                <div className={`teilbild teilbild-${teil.ausschnitt}`} aria-hidden="true" />
+                <p className="teilname"><span>{String(index + 1).padStart(2, '0')}</span>{teil.name}</p>
+                <h3>{teil.titel}</h3>
+                <p>{teil.text}</p>
+              </li>
+            ))}
+          </ol>
         </section>
 
         <section id="einblick" className="einblick">
           <div className="rahmen">
             <p className="rubrik">So funktioniert’s</p>
-            <h2>Die Arbeitswelt verändert sich.<br /><em>Was passt jetzt zu dir?</em></h2>
+            <h2>Die Arbeitswelt verändert sich.<br /><em>Bist du vorbereitet?</em></h2>
             <div className="rundgang">
               <div role="group" aria-label="Funktion ansehen">
                 {schritte.map(({ name, icon: Icon }, index) => (
